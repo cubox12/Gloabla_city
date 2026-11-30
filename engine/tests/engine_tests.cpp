@@ -86,10 +86,10 @@ int main(){
                 std::abs(box.center.y-1.0f)<1.0e-5f&&
                 std::abs(box.color.r-0.28f)<1.0e-5f&&
                 std::abs(box.color.g-0.18f)<1.0e-5f;
-            const bool leaf_a=box.shape==GeometryShape::Ellipsoid&&
+            const bool leaf_a=box.shape==GeometryShape::Foliage&&
                 std::abs(box.color.r-0.13f)<1.0e-5f&&
                 std::abs(box.color.g-0.31f)<1.0e-5f;
-            const bool leaf_b=box.shape==GeometryShape::Ellipsoid&&
+            const bool leaf_b=box.shape==GeometryShape::Foliage&&
                 std::abs(box.color.r-0.19f)<1.0e-5f&&
                 std::abs(box.color.g-0.39f)<1.0e-5f;
             if(tree_trunk)++tree_trunks;
