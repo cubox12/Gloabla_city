@@ -232,6 +232,15 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
         add(outer_foliage,true);
     }
 
+    // A compact public bench adds a human-scale landmark to otherwise empty verges.
+    const Color bench_wood{0.39f,0.22f,0.12f,1};
+    const Color bench_metal{0.14f,0.17f,0.18f,1};
+    const float bench_x=ox+6.65f,bench_z=oz+11.0f;
+    add({{bench_x,0.62f,bench_z},{0.92f,0.10f,0.30f},bench_wood,false},true);
+    add({{bench_x,1.00f,bench_z+0.23f},{0.92f,0.38f,0.09f},bench_wood,false},true);
+    for(float side:{-0.70f,0.70f})
+        add({{bench_x+side,0.31f,bench_z},{0.075f,0.31f,0.075f},bench_metal,false},true);
+
     for(int bx=0;bx<2;++bx)for(int bz=0;bz<2;++bz){
         const int gx=cx*2+bx,gz=cz*2+bz;
         const std::uint32_t seed=hash_cell(gx,gz,17);
@@ -390,6 +399,7 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
 void CityWorld::reset(){
     player_position_={};player_velocity_={};player_facing_={0.0f,0.0f,-1.0f};
     player_animation_phase_=0.0f;npc_elapsed_=0.0f;
+    story_beat_=0;
     vehicle_position_={96.0f,0.0f,-6.0f};
     mission_target_=vehicle_position_;
     mission_distance_=std::sqrt(mission_target_.x*mission_target_.x+
@@ -402,6 +412,7 @@ void CityWorld::reset(){
     streaming_stats_.world_chunks_per_axis=kChunksPerAxis;
     streaming_stats_.active_radius=kChunkRadius;
     sync_chunks();
+    initialize_ambient_npcs();
 }
 void CityWorld::sync_chunks(){
     const int pcx=static_cast<int>(std::floor(player_position_.x/kChunkSize));
@@ -436,6 +447,86 @@ void CityWorld::sync_chunks(){
     streaming_stats_.active_chunks=active_chunks_.size();
     if(changed){++static_geometry_revision_;if(static_geometry_revision_==0)++static_geometry_revision_;}
 }
+void CityWorld::initialize_ambient_npcs() noexcept {
+    const float road_x=std::round(player_position_.x/32.0f)*32.0f;
+    const float road_z=std::round(player_position_.z/32.0f)*32.0f;
+    auto set_route=[&](std::size_t index,const Vec3&position,const Vec3&start,
+                       const Vec3&end,float speed,int direction,float pause){
+        AmbientNpc& npc=ambient_npcs_[index];
+        npc.position=position;npc.route_start=start;npc.route_end=end;
+        npc.speed=speed;npc.direction=direction;npc.pause_timer=pause;
+        npc.animation_phase=static_cast<float>(index)*1.37f;
+        const Vec3 target=direction>0?end:start;
+        const Vec3 delta=target-position;
+        const float length=std::sqrt(delta.x*delta.x+delta.z*delta.z);
+        npc.facing=length>1.0e-4f?Vec3{delta.x/length,0.0f,delta.z/length}:Vec3{0,0,1};
+        npc.walking=pause<=0.0f;npc.watching=false;
+    };
+    // Agents walk along the two sides of nearby avenues and reverse at route ends.
+    set_route(0,{road_x+5.2f,0,road_z-18.0f},{road_x+5.2f,0,road_z-25.0f},
+        {road_x+5.2f,0,road_z-8.0f},1.18f,1,0.0f);
+    set_route(1,{road_x-5.2f,0,road_z+18.0f},{road_x-5.2f,0,road_z+8.0f},
+        {road_x-5.2f,0,road_z+25.0f},1.05f,-1,0.45f);
+    set_route(2,{road_x+18.0f,0,road_z+5.2f},{road_x+8.0f,0,road_z+5.2f},
+        {road_x+25.0f,0,road_z+5.2f},1.32f,-1,0.9f);
+    set_route(3,{road_x-18.0f,0,road_z-5.2f},{road_x-25.0f,0,road_z-5.2f},
+        {road_x-8.0f,0,road_z-5.2f},0.92f,1,1.25f);
+    set_route(4,{road_x+37.2f,0,road_z+2.0f},{road_x+37.2f,0,road_z-12.0f},
+        {road_x+37.2f,0,road_z+14.0f},1.12f,-1,0.3f);
+    npc_anchor_position_=player_position_;
+}
+void CityWorld::update_ambient_npcs(float dt) noexcept {
+    for(AmbientNpc& npc:ambient_npcs_){
+        npc.animation_phase+=dt*(npc.walking?7.2f:0.65f);
+        const float dx=player_position_.x-npc.position.x;
+        const float dz=player_position_.z-npc.position.z;
+        const float distance_squared=dx*dx+dz*dz;
+        if(distance_squared<8.0f*8.0f){
+            npc.watching=true;
+            npc.walking=false;
+            const float distance=std::sqrt(std::max(distance_squared,1.0e-5f));
+            npc.facing={dx/distance,0.0f,dz/distance};
+            // At close range they make a small step away instead of walking through the player.
+            if(distance<2.8f){
+                const float step=std::min(0.75f*dt,0.04f);
+                npc.position.x-=npc.facing.x*step;
+                npc.position.z-=npc.facing.z*step;
+                npc.walking=true;
+            }
+            continue;
+        }
+        npc.watching=false;
+        if(npc.pause_timer>0.0f){
+            npc.pause_timer=std::max(0.0f,npc.pause_timer-dt);
+            npc.walking=false;
+            continue;
+        }
+        const Vec3 target=npc.direction>0?npc.route_end:npc.route_start;
+        const float tx=target.x-npc.position.x,tz=target.z-npc.position.z;
+        const float distance=std::sqrt(tx*tx+tz*tz);
+        if(distance<0.32f){
+            npc.position=target;
+            npc.direction=-npc.direction;
+            npc.pause_timer=0.85f+static_cast<float>(&npc-&ambient_npcs_[0])*0.24f;
+            npc.walking=false;
+            continue;
+        }
+        const float step=std::min(npc.speed*dt,distance);
+        npc.facing={tx/distance,0.0f,tz/distance};
+        npc.position.x+=npc.facing.x*step;
+        npc.position.z+=npc.facing.z*step;
+        npc.walking=step>0.0f;
+    }
+}
+const char* CityWorld::story_caption() const noexcept {
+    switch(story_beat_){
+        case 1:return "RADIO: NO ABRAS EL PAQUETE.";
+        case 2:return "MARA: NO DEBIAN ENVIARTE AQUI.";
+        case 3:return "MARA: ESTO APENAS COMIENZA.";
+        default:return "NICO: ULTIMA ENTREGA DEL TURNO.";
+    }
+}
+
 bool CityWorld::collides_with_building(const Vec3&p)const noexcept{
     for(const WorldChunk& c:active_chunks_)for(const Box& b:c.collision_boxes){
         if(!overlap(p.x-kPlayerRadius,p.x+kPlayerRadius,b.center.x-b.half_extent.x,b.center.x+b.half_extent.x))continue;
@@ -459,6 +550,11 @@ void CityWorld::update(float delta,const InputState&input){
     next.z=std::max(-kWorldHalfSize+kPlayerRadius,std::min(kWorldHalfSize-kPlayerRadius,next.z+player_velocity_.z*dt));
     if(!collides_with_building(next))player_position_.z=next.z;else player_velocity_.z=0;
     sync_chunks();
+    const float anchor_dx=player_position_.x-npc_anchor_position_.x;
+    const float anchor_dz=player_position_.z-npc_anchor_position_.z;
+    if(anchor_dx*anchor_dx+anchor_dz*anchor_dz>70.0f*70.0f)
+        initialize_ambient_npcs();
+    update_ambient_npcs(dt);
     const float player_speed=std::sqrt(player_velocity_.x*player_velocity_.x+
         player_velocity_.z*player_velocity_.z);
     if(player_speed>0.10f){
@@ -472,14 +568,18 @@ void CityWorld::update(float delta,const InputState&input){
     mission_distance_=std::sqrt(mdx*mdx+mdz*mdz);
     if(mission_stage_==MissionStage::FindVehicle&&mission_distance_<=kMissionCompleteRadius){
         mission_stage_=MissionStage::DeliverPackage;
+        story_beat_=1;
         mission_target_={160.0f,0.0f,-64.0f};
         mdx=player_position_.x-mission_target_.x;
         mdz=player_position_.z-mission_target_.z;
         mission_distance_=std::sqrt(mdx*mdx+mdz*mdz);
     }
+    if(mission_stage_==MissionStage::DeliverPackage&&story_beat_==1&&mission_distance_<=24.0f)
+        story_beat_=2;
     if(mission_stage_==MissionStage::DeliverPackage&&mission_distance_<=kMissionCompleteRadius){
         mission_stage_=MissionStage::Completed;
         mission_state_=MissionState::Completed;
+        story_beat_=3;
     }
 }
 void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
@@ -512,18 +612,14 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
     const std::array<Color,5> npc_pants{{
         {0.14f,0.16f,0.18f,1},{0.26f,0.24f,0.20f,1},{0.20f,0.23f,0.25f,1},
         {0.32f,0.27f,0.22f,1},{0.16f,0.16f,0.17f,1}}};
-    for(int i=0;i<5;++i){
-        const float phase=npc_elapsed_*0.18f+static_cast<float>(i)*1.25663706f;
-        const float radius=23.0f+static_cast<float>(i%2)*3.0f;
-        const float x=player_position_.x+std::cos(phase)*radius;
-        const float z=player_position_.z+std::sin(phase)*radius;
-        const Color shirt=npc_shirts[static_cast<std::size_t>(i)];
-        const Color pants=npc_pants[static_cast<std::size_t>(i)];
-        const Vec3 walking_forward{-std::sin(phase),0.0f,std::cos(phase)};
-        contact_shadow({x,0.0f,z},0.42f,0.33f,0.27f);
-        append_humanoid(out,{x,0,z},shirt,pants,walking_forward,
-            npc_elapsed_*6.2f+static_cast<float>(i)*1.4f,0.82f,true,
-            npc_skin[static_cast<std::size_t>(i)],npc_hair[static_cast<std::size_t>(i)]);
+    for(std::size_t i=0;i<ambient_npcs_.size();++i){
+        const AmbientNpc& npc=ambient_npcs_[i];
+        const Color shirt=npc_shirts[i];
+        const Color pants=npc_pants[i];
+        contact_shadow(npc.position,0.42f,0.33f,0.27f);
+        const float intensity=npc.watching?0.14f:(npc.walking?0.82f:0.05f);
+        append_humanoid(out,npc.position,shirt,pants,npc.facing,
+            npc.animation_phase,intensity,true,npc_skin[i],npc_hair[i]);
     }
 
     // Parked blue compact delivery car: body, cabin, front/rear glass and four tyres.
