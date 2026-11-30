@@ -68,9 +68,9 @@ void append_lit_vertex(std::vector<float>&out,const Vec3&position,const Vec3&nor
     out.insert(out.end(),{position.x,position.y,position.z,n.x,n.y,n.z,
         color.r,color.g,color.b,color.a});
 }
-void append_ellipsoid(std::vector<float>&out,const Box&b,bool high_detail){
-    const int rings=high_detail?8:5;
-    const int segments=high_detail?12:8;
+void append_ellipsoid(std::vector<float>&out,const Box&b,bool high_detail,bool foliage=false){
+    const int rings=foliage?(high_detail?6:4):(high_detail?8:5);
+    const int segments=foliage?(high_detail?10:6):(high_detail?12:8);
     const float pi=3.14159265358979323846f;
     auto sample=[&](float theta,float phi){
         const Vec3 n{std::sin(theta)*std::cos(phi),std::cos(theta),std::sin(theta)*std::sin(phi)};
@@ -277,6 +277,7 @@ void append_soft_box(std::vector<float>&out,const Box&b,bool high_detail){
 void append_box(std::vector<float>&out,const Box&b,bool high_detail=true){
     if(b.shape==GeometryShape::TaperedLimb){append_tapered_limb(out,b);return;}
     if(b.shape==GeometryShape::TaperedTorso){append_tapered_torso(out,b);return;}
+    if(b.shape==GeometryShape::Foliage){append_ellipsoid(out,b,high_detail,true);return;}
     if(b.shape==GeometryShape::Ellipsoid){append_ellipsoid(out,b,high_detail);return;}
     if(b.shape==GeometryShape::Cylinder){append_cylinder(out,b,high_detail);return;}
     if(b.shape==GeometryShape::SoftBox){append_soft_box(out,b,high_detail);return;}
@@ -296,6 +297,7 @@ void append_box(std::vector<float>&out,const Box&b,bool high_detail=true){
 std::size_t geometry_vertex_count(const Box&box,bool high_detail=true){
     switch(box.shape){
         case GeometryShape::Ellipsoid:return high_detail?576U:240U;
+        case GeometryShape::Foliage:return high_detail?360U:144U;
         case GeometryShape::Cylinder:return high_detail?144U:96U;
         case GeometryShape::SoftBox:return high_detail?324U:144U;
         case GeometryShape::TaperedTorso:return 720U;
