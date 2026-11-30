@@ -175,6 +175,54 @@ void append_tapered_limb(std::vector<float>&out,const Box&b){
         }
     }
 }
+void append_tapered_head(std::vector<float>&out,const Box&b){
+    struct Profile {float y,rx,rz;};
+    static constexpr std::array<Profile,7> profile{{
+        {-1.00f,0.54f,0.68f},
+        {-0.76f,0.72f,0.82f},
+        {-0.40f,0.91f,0.96f},
+        { 0.00f,1.00f,1.00f},
+        { 0.42f,0.99f,0.96f},
+        { 0.78f,0.87f,0.85f},
+        { 1.00f,0.66f,0.72f}
+    }};
+    constexpr int segments=20;
+    constexpr float pi=3.14159265358979323846f;
+    const Vec3&h=b.half_extent;
+    auto sample=[&](int ring,float angle){
+        const Profile&current=profile[static_cast<std::size_t>(ring)];
+        const Profile&before=profile[static_cast<std::size_t>(std::max(0,ring-1))];
+        const Profile&after=profile[static_cast<std::size_t>(std::min(
+            static_cast<int>(profile.size())-1,ring+1))];
+        const float dy=std::max(1.0e-4f,after.y-before.y);
+        const float drx=(after.rx-before.rx)/dy;
+        const float drz=(after.rz-before.rz)/dy;
+        const float c=std::cos(angle),sn=std::sin(angle);
+        const Vec3 local_position{c*h.x*current.rx,current.y*h.y,sn*h.z*current.rz};
+        const float nx=c/std::max(1.0e-4f,h.x*current.rx);
+        const float nz=sn/std::max(1.0e-4f,h.z*current.rz);
+        const float ny=-(c*c*(drx/current.rx)+sn*sn*(drz/current.rz))/
+            std::max(1.0e-4f,h.y);
+        const Vec3 local_normal=normalized_or({nx,ny,nz},{0,1,0});
+        return std::pair<Vec3,Vec3>{
+            b.center+rotate_shape_vector(local_position,b.yaw,b.pitch),
+            normalized_or(rotate_shape_vector(local_normal,b.yaw,b.pitch),{0,1,0})};
+    };
+    for(int ring=0;ring<static_cast<int>(profile.size())-1;++ring){
+        for(int segment=0;segment<segments;++segment){
+            const float a0=2.0f*pi*static_cast<float>(segment)/static_cast<float>(segments);
+            const float a1=2.0f*pi*static_cast<float>(segment+1)/static_cast<float>(segments);
+            const auto p00=sample(ring,a0),p01=sample(ring,a1);
+            const auto p10=sample(ring+1,a0),p11=sample(ring+1,a1);
+            append_lit_vertex(out,p00.first,p00.second,b.color);
+            append_lit_vertex(out,p10.first,p10.second,b.color);
+            append_lit_vertex(out,p11.first,p11.second,b.color);
+            append_lit_vertex(out,p00.first,p00.second,b.color);
+            append_lit_vertex(out,p11.first,p11.second,b.color);
+            append_lit_vertex(out,p01.first,p01.second,b.color);
+        }
+    }
+}
 void append_tapered_torso(std::vector<float>&out,const Box&b){
     struct Profile {float y,rx,rz;};
     static constexpr std::array<Profile,7> profile{{
@@ -276,6 +324,7 @@ void append_soft_box(std::vector<float>&out,const Box&b,bool high_detail){
 }
 void append_box(std::vector<float>&out,const Box&b,bool high_detail=true){
     if(b.shape==GeometryShape::TaperedLimb){append_tapered_limb(out,b);return;}
+    if(b.shape==GeometryShape::TaperedHead){append_tapered_head(out,b);return;}
     if(b.shape==GeometryShape::TaperedTorso){append_tapered_torso(out,b);return;}
     if(b.shape==GeometryShape::Foliage){append_ellipsoid(out,b,high_detail,true);return;}
     if(b.shape==GeometryShape::Ellipsoid){append_ellipsoid(out,b,high_detail);return;}
