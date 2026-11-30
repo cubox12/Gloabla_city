@@ -49,13 +49,16 @@ int main(){
         // Simulate CPU draw-list assembly for the resident city plus a dense crowd.
         render_boxes.clear();
         std::size_t static_gpu_boxes=0,static_gpu_vertices=0;
+        const auto&player_position=world.player_position();
         for(const auto&chunk:world.active_chunks()){
             render_boxes.insert(render_boxes.end(),chunk.high_detail_boxes.begin(),chunk.high_detail_boxes.end());
-            // The renderer uploads high and low LOD into separate GPU buffers.
-            // Count both: low LOD is a subset, but is still duplicated in VRAM.
-            static_gpu_boxes+=chunk.high_detail_boxes.size()+chunk.low_detail_boxes.size();
-            for(const auto&box:chunk.high_detail_boxes)static_gpu_vertices+=vertex_count(box,true);
-            for(const auto&box:chunk.low_detail_boxes)static_gpu_vertices+=vertex_count(box,false);
+            // Match the renderer's one-buffer-per-sector policy and 105-unit LOD threshold.
+            const float dx=chunk.center_x-player_position.x;
+            const float dz=chunk.center_z-player_position.z;
+            const bool high_lod=dx*dx+dz*dz<105.0f*105.0f;
+            const auto&lod_boxes=high_lod?chunk.high_detail_boxes:chunk.low_detail_boxes;
+            static_gpu_boxes+=lod_boxes.size();
+            for(const auto&box:lod_boxes)static_gpu_vertices+=vertex_count(box,high_lod);
         }
         world.gather_dynamic_draw_boxes(dynamic_boxes);
         render_boxes.insert(render_boxes.end(),dynamic_boxes.begin(),dynamic_boxes.end());
@@ -100,7 +103,7 @@ int main(){
              <<"frames: "<<frames<<"\n"
              <<"chunk generated/evicted: "<<s.generated_chunks<<"/"<<s.evicted_chunks<<"\n"
              <<"peak resident chunks/high-detail boxes: "<<peak_chunks<<"/"<<peak_boxes<<"\n"
-             <<"peak duplicated LOD + dynamic/crowd boxes: "<<peak_gpu_boxes<<"\n"
+             <<"peak selected LOD + dynamic/crowd boxes: "<<peak_gpu_boxes<<"\n"
              <<"peak generated vertices across both LODs: "<<peak_gpu_vertices<<"\n"
              <<"estimated non-instanced vertex memory: "<<(estimated_gpu_bytes/(1024.0*1024.0))<<" MiB\n"
              <<"CPU frame ms p50/p95/max: "<<p50<<"/"<<p95<<"/"<<worst<<"\n"
