@@ -466,7 +466,6 @@ bool GlesRenderer::initialize(){
     // Dynamic humanoids contain mostly tapered 720-vertex parts; reserve to that
     // realistic upper bound rather than the old 960-vertex-per-box worst case.
     dynamic_vertices_.reserve(256U*720U*10U);
-    shadow_dynamic_vertices_.reserve(256U*720U*10U);
     hud_vertices_.reserve(36000U);
     control_vertices_.reserve(16000U);
     GLuint v=compile(GL_VERTEX_SHADER,vs);
@@ -503,10 +502,12 @@ bool GlesRenderer::initialize(){
 
     static constexpr char shadow_vs[]=
         "#version 300 es\n"
-        "layout(location=0) in vec3 aPosition;uniform mat4 uShadowMVP;"
-        "void main(){gl_Position=uShadowMVP*vec4(aPosition,1.0);}\n";
+        "layout(location=0) in vec3 aPosition;layout(location=2) in vec4 aColor;"
+        "uniform mat4 uShadowMVP;out float vAlpha;"
+        "void main(){gl_Position=uShadowMVP*vec4(aPosition,1.0);vAlpha=aColor.a;}\n";
     static constexpr char shadow_fs[]=
-        "#version 300 es\nprecision highp float;void main(){}\n";
+        "#version 300 es\nprecision highp float;in float vAlpha;"
+        "void main(){if(vAlpha<0.99)discard;}\n";
     const GLuint shadow_v=compile(GL_VERTEX_SHADER,shadow_vs);
     const GLuint shadow_f=compile(GL_FRAGMENT_SHADER,shadow_fs);
     if(shadow_v&&shadow_f){
@@ -534,7 +535,6 @@ bool GlesRenderer::initialize(){
     if(shadow_program_)shadow_mvp_location_=glGetUniformLocation(shadow_program_,"uShadowMVP");
 
     glGenBuffers(1,&dynamic_vertex_buffer_);
-    glGenBuffers(1,&shadow_vertex_buffer_);
     glGenBuffers(1,&hud_vertex_buffer_);
     glGenBuffers(1,&control_vertex_buffer_);
 
@@ -813,26 +813,15 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
         }
     };
 
-    // Build both visible geometry and opaque shadow casters once per frame.
+    // Build dynamic geometry once. The shadow shader reads alpha from this same
+    // VBO and discards transparent contact decals, avoiding a duplicate shadow VBO.
     world.gather_dynamic_draw_boxes(dynamic_boxes_);
     dynamic_vertices_.clear();
-    shadow_dynamic_vertices_.clear();
     std::size_t required_vertices=0;
-    std::size_t shadow_required_vertices=0;
-    for(const Box&box:dynamic_boxes_){
-        required_vertices+=geometry_vertex_count(box);
-        if(box.color.a>=0.99f)shadow_required_vertices+=geometry_vertex_count(box);
-    }
+    for(const Box&box:dynamic_boxes_)required_vertices+=geometry_vertex_count(box);
     const std::size_t required=required_vertices*10U;
     if(dynamic_vertices_.capacity()<required)dynamic_vertices_.reserve(required);
-    const std::size_t shadow_required=shadow_required_vertices*10U;
-    if(shadow_dynamic_vertices_.capacity()<shadow_required)
-        shadow_dynamic_vertices_.reserve(shadow_required);
-    for(const Box&box:dynamic_boxes_){
-        append_box(dynamic_vertices_,box);
-        // Transparent contact-shadow decals must not become solid shadow casters.
-        if(box.color.a>=0.99f)append_box(shadow_dynamic_vertices_,box);
-    }
+    for(const Box&box:dynamic_boxes_)append_box(dynamic_vertices_,box);
     glBindBuffer(GL_ARRAY_BUFFER,dynamic_vertex_buffer_);
     glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(dynamic_vertices_.size()*sizeof(float)),
         dynamic_vertices_.data(),GL_STREAM_DRAW);
@@ -843,7 +832,7 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
     const Mat4 light_projection=orthographic(-72.0f,72.0f,-72.0f,72.0f,1.0f,240.0f);
     const Mat4 light_mvp=multiply(light_projection,light_view);
     const bool shadows_active=shadow_framebuffer_!=0&&shadow_depth_texture_!=0&&
-        shadow_program_!=0&&shadow_vertex_buffer_!=0&&light_mvp_location_>=0&&
+        shadow_program_!=0&&dynamic_vertex_buffer_!=0&&light_mvp_location_>=0&&
         shadow_map_location_>=0&&shadows_enabled_location_>=0;
 
     // Directional depth pass. Chunks are uploaded lazily and share their LOD buffers
@@ -860,6 +849,14 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
         glClear(GL_DEPTH_BUFFER_BIT);
         glUseProgram(shadow_program_);
         glUniformMatrix4fv(shadow_mvp_location_,1,GL_FALSE,light_mvp.v.data());
+        auto shadow_attributes=[](){
+            constexpr GLsizei stride=static_cast<GLsizei>(10U*sizeof(float));
+            glEnableVertexAttribArray(0);
+            glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,stride,nullptr);
+            glEnableVertexAttribArray(2);
+            glVertexAttribPointer(2,4,GL_FLOAT,GL_FALSE,stride,
+                reinterpret_cast<const void*>(6U*sizeof(float)));
+        };
         for(const WorldChunk&chunk:chunks){
             const float dx=chunk.center_x-player.x,dz=chunk.center_z-player.z;
             const float distance_sq=dx*dx+dz*dz;
@@ -878,21 +875,14 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
             if(buffer==0)upload_chunk(chunk,*it,high_lod);
             if(count<=0)continue;
             glBindBuffer(GL_ARRAY_BUFFER,buffer);
-            glEnableVertexAttribArray(0);
-            glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,
-                static_cast<GLsizei>(10U*sizeof(float)),nullptr);
+            shadow_attributes();
             glDrawArrays(GL_TRIANGLES,0,count);
         }
-        if(!shadow_dynamic_vertices_.empty()){
-            glBindBuffer(GL_ARRAY_BUFFER,shadow_vertex_buffer_);
-            glBufferData(GL_ARRAY_BUFFER,
-                static_cast<GLsizeiptr>(shadow_dynamic_vertices_.size()*sizeof(float)),
-                shadow_dynamic_vertices_.data(),GL_STREAM_DRAW);
-            glEnableVertexAttribArray(0);
-            glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,
-                static_cast<GLsizei>(10U*sizeof(float)),nullptr);
-            glDrawArrays(GL_TRIANGLES,0,
-                static_cast<GLsizei>(shadow_dynamic_vertices_.size()/10U));
+        const GLsizei dynamic_shadow_count=static_cast<GLsizei>(dynamic_vertices_.size()/10U);
+        if(dynamic_shadow_count>0){
+            glBindBuffer(GL_ARRAY_BUFFER,dynamic_vertex_buffer_);
+            shadow_attributes();
+            glDrawArrays(GL_TRIANGLES,0,dynamic_shadow_count);
         }
         glDisable(GL_POLYGON_OFFSET_FILL);
         glBindFramebuffer(GL_FRAMEBUFFER,0);
@@ -952,19 +942,18 @@ void GlesRenderer::shutdown(){
     }
     gpu_chunks_.clear();
     if(dynamic_vertex_buffer_)glDeleteBuffers(1,&dynamic_vertex_buffer_);
-    if(shadow_vertex_buffer_)glDeleteBuffers(1,&shadow_vertex_buffer_);
     if(hud_vertex_buffer_)glDeleteBuffers(1,&hud_vertex_buffer_);
     if(control_vertex_buffer_)glDeleteBuffers(1,&control_vertex_buffer_);
     if(shadow_framebuffer_)glDeleteFramebuffers(1,&shadow_framebuffer_);
     if(shadow_depth_texture_)glDeleteTextures(1,&shadow_depth_texture_);
     if(program_)glDeleteProgram(program_);
     if(shadow_program_)glDeleteProgram(shadow_program_);
-    dynamic_vertex_buffer_=0;shadow_vertex_buffer_=0;hud_vertex_buffer_=0;control_vertex_buffer_=0;
+    dynamic_vertex_buffer_=0;hud_vertex_buffer_=0;control_vertex_buffer_=0;
     shadow_framebuffer_=0;shadow_depth_texture_=0;program_=0;shadow_program_=0;
     mvp_location_=-1;view_location_=-1;light_mvp_location_=-1;
     lighting_location_=-1;camera_position_location_=-1;shadow_mvp_location_=-1;
     shadow_map_location_=-1;shadows_enabled_location_=-1;dynamic_boxes_.clear();
-    dynamic_vertices_.clear();shadow_dynamic_vertices_.clear();hud_vertices_.clear();
+    dynamic_vertices_.clear();hud_vertices_.clear();
     control_vertices_.clear();hud_vertex_count_=0;
     hud_cached_width_=0;hud_cached_height_=0;hud_cached_distance_=-1;hud_cached_stage_=-1;
 }
