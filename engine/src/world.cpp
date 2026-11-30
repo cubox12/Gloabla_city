@@ -222,11 +222,11 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
                 {0.55f,0.58f,0.56f},leaf_b,false};
             foliage.shape=GeometryShape::Ellipsoid;
             add(foliage,true);
-            Box outer_foliage{{tree.x+side*0.24f,2.34f,tree.z-side*0.31f},
-                {0.48f,0.51f,0.49f},leaf_b,false};
-            outer_foliage.shape=GeometryShape::Ellipsoid;
-            add(outer_foliage,true);
         }
+        Box outer_foliage{{tree.x+0.24f,2.34f,tree.z-0.31f},
+            {0.48f,0.51f,0.49f},leaf_b,false};
+        outer_foliage.shape=GeometryShape::Ellipsoid;
+        add(outer_foliage,true);
     }
 
     for(int bx=0;bx<2;++bx)for(int bz=0;bz<2;++bz){
@@ -312,13 +312,16 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
                 add({{wx,y,back_z},{0.77f,0.86f,0.035f},window_frame,false},false);
                 add({{wx,y,front_z-0.055f},{0.68f,0.77f,0.045f},pane,false},false);
                 add({{wx,y,back_z+0.055f},{0.68f,0.77f,0.045f},pane,false},false);
-                const float wz=upper_z+(static_cast<float>(col)-1.0f)*upper_d*0.66f;
-                const float left_x=upper_x-upper_w-0.045f;
-                const float right_x=upper_x+upper_w+0.045f;
-                add({{left_x,y,wz},{0.035f,0.86f,0.77f},window_frame,false},false);
-                add({{right_x,y,wz},{0.035f,0.86f,0.77f},window_frame,false},false);
-                add({{left_x-0.055f,y,wz},{0.045f,0.77f,0.68f},pane,false},false);
-                add({{right_x+0.055f,y,wz},{0.045f,0.77f,0.68f},pane,false},false);
+                // Three windows across the main frontage; side walls retain two wider openings.
+                if(col!=1){
+                    const float wz=upper_z+(static_cast<float>(col)-1.0f)*upper_d*0.66f;
+                    const float left_x=upper_x-upper_w-0.045f;
+                    const float right_x=upper_x+upper_w+0.045f;
+                    add({{left_x,y,wz},{0.035f,0.86f,0.77f},window_frame,false},false);
+                    add({{right_x,y,wz},{0.035f,0.86f,0.77f},window_frame,false},false);
+                    add({{left_x-0.055f,y,wz},{0.045f,0.77f,0.68f},pane,false},false);
+                    add({{right_x+0.055f,y,wz},{0.045f,0.77f,0.68f},pane,false},false);
+                }
             }
         }
 
