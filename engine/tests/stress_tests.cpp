@@ -9,12 +9,12 @@
 
 namespace {
 struct Agent { float x,z,vx,vz; };
-std::size_t vertex_count(const global_engine::Box&box){
+std::size_t vertex_count(const global_engine::Box&box,bool high_detail=true){
     using global_engine::GeometryShape;
     switch(box.shape){
-        case GeometryShape::Ellipsoid:return 960U;
-        case GeometryShape::Cylinder:return 192U;
-        case GeometryShape::SoftBox:return 576U;
+        case GeometryShape::Ellipsoid:return high_detail?576U:240U;
+        case GeometryShape::Cylinder:return high_detail?144U:96U;
+        case GeometryShape::SoftBox:return high_detail?324U:144U;
         case GeometryShape::TaperedTorso:return 720U;
         case GeometryShape::TaperedLimb:return 720U;
         case GeometryShape::Box:return 36U;
@@ -53,8 +53,8 @@ int main(){
             // The renderer uploads high and low LOD into separate GPU buffers.
             // Count both: low LOD is a subset, but is still duplicated in VRAM.
             static_gpu_boxes+=chunk.high_detail_boxes.size()+chunk.low_detail_boxes.size();
-            for(const auto&box:chunk.high_detail_boxes)static_gpu_vertices+=vertex_count(box);
-            for(const auto&box:chunk.low_detail_boxes)static_gpu_vertices+=vertex_count(box);
+            for(const auto&box:chunk.high_detail_boxes)static_gpu_vertices+=vertex_count(box,true);
+            for(const auto&box:chunk.low_detail_boxes)static_gpu_vertices+=vertex_count(box,false);
         }
         world.gather_dynamic_draw_boxes(dynamic_boxes);
         render_boxes.insert(render_boxes.end(),dynamic_boxes.begin(),dynamic_boxes.end());
@@ -68,7 +68,7 @@ int main(){
         peak_boxes=std::max(peak_boxes,s.resident_boxes);
         peak_gpu_boxes=std::max(peak_gpu_boxes,static_gpu_boxes+dynamic_boxes.size()+agents.size());
         std::size_t dynamic_vertices=0;
-        for(const auto&box:dynamic_boxes)dynamic_vertices+=vertex_count(box);
+        for(const auto&box:dynamic_boxes)dynamic_vertices+=vertex_count(box,true);
         const std::size_t total_gpu_vertices=static_gpu_vertices+dynamic_vertices+agents.size()*36U;
         peak_gpu_vertices=std::max(peak_gpu_vertices,total_gpu_vertices);
         assert(s.active_chunks<=25);
