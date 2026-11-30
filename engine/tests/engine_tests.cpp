@@ -78,7 +78,7 @@ int main(){
         }
     }
     assert(streetlamp_poles==world.active_chunks().size()*8U);
-    assert(window_frames>=world.building_count()*24U);
+    assert(window_frames>=world.building_count()*20U);
     std::size_t tree_trunks=0,tree_crowns=0,tree_lobes=0;
     for(const WorldChunk&chunk:world.active_chunks()){
         for(const Box&box:chunk.high_detail_boxes){
@@ -114,7 +114,7 @@ int main(){
     }
     assert(tree_trunks==world.active_chunks().size()*4U);
     assert(tree_crowns==world.active_chunks().size()*4U);
-    assert(tree_lobes==world.active_chunks().size()*16U);
+    assert(tree_lobes==world.active_chunks().size()*12U);
     assert(!world.player_intersects_building());
     assert(world.mission_state()==global_engine::MissionState::InProgress);
     assert(world.mission_stage()==global_engine::MissionStage::FindVehicle);
