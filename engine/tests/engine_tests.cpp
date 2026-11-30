@@ -55,6 +55,12 @@ int main(){
         if(std::abs(box.color.r-0.39f)<1.0e-5f&&std::abs(box.color.g-0.22f)<1.0e-5f&&
            std::abs(box.center.y-0.62f)<1.0e-5f)++benches;
     assert(benches==world.active_chunks().size());
+    std::size_t street_bins=0;
+    for(const WorldChunk&chunk:world.active_chunks())for(const Box&box:chunk.high_detail_boxes)
+        if(box.shape==GeometryShape::Cylinder&&std::abs(box.center.y-0.52f)<1.0e-5f&&
+           std::abs(box.color.r-0.20f)<1.0e-5f&&std::abs(box.color.g-0.24f)<1.0e-5f)
+            ++street_bins;
+    assert(street_bins==world.active_chunks().size());
     CityWorld ai_world;
     const Vec3 npc_start=ai_world.ambient_npc_position(0);
     for(int i=0;i<180;++i)ai_world.update(1.0f/60.0f,{0.27f,-0.96f});
@@ -193,6 +199,10 @@ int main(){
     assert(world.mission_completed());
     assert(world.mission_stage()==global_engine::MissionStage::Completed);
     assert(world.story_beat()==3);
+    for(int i=0;i<230;++i)world.update(1.0f/60.0f,{0,0});
+    assert(world.story_beat()==4);
+    for(int i=0;i<230;++i)world.update(1.0f/60.0f,{0,0});
+    assert(world.story_beat()==5);
     assert(world.mission_distance()<=4.25f);
     assert(!world.player_intersects_building());
 
