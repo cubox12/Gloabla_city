@@ -625,7 +625,8 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
     const bool complete=world.mission_completed();
     const int stage=static_cast<int>(world.mission_stage());
     if(hud_cached_width_!=width_||hud_cached_height_!=height_||
-       hud_cached_distance_!=distance||hud_cached_complete_!=complete||hud_cached_stage_!=stage||\n       hud_cached_story_beat_!=static_cast<int>(world.story_beat())){
+       hud_cached_distance_!=distance||hud_cached_complete_!=complete||hud_cached_stage_!=stage||
+       hud_cached_story_beat_!=static_cast<int>(world.story_beat())){
         hud_vertices_.clear();
         hud_vertices_.reserve(36000);
         auto add_vertex=[&](float px,float py,const Color&color){
@@ -674,9 +675,11 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
             draw_text("ENTREGA COMPLETADA",27,51,white);
             draw_text("PRIMER REPARTO LISTO",27,78,white);
         }
-        draw_text(world.story_caption(),27,105,muted);\n        draw_text("JOYSTICK IZQ  CAMARA DER",27,132,muted);
+        draw_text(world.story_caption(),27,105,muted);
+        draw_text("JOYSTICK IZQ  CAMARA DER",27,132,muted);
         hud_cached_width_=width_;hud_cached_height_=height_;
-        hud_cached_distance_=distance;hud_cached_complete_=complete;hud_cached_stage_=stage;\n        hud_cached_story_beat_=static_cast<int>(world.story_beat());
+        hud_cached_distance_=distance;hud_cached_complete_=complete;hud_cached_stage_=stage;
+        hud_cached_story_beat_=static_cast<int>(world.story_beat());
         hud_vertex_count_=static_cast<GLsizei>(hud_vertices_.size()/10U);
         glBindBuffer(GL_ARRAY_BUFFER,hud_vertex_buffer_);
         glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(hud_vertices_.size()*sizeof(float)),
