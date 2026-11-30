@@ -25,7 +25,7 @@ Native C++17 / Android NativeActivity / OpenGL ES 3.0 runtime for GLOBAL CITY.
 3. Follow the cyan beacon to the delivery area. Entering its 4.25-unit radius completes the mission and turns the beacon green.
 4. Original synthesized sound effects play on footsteps, pickup and delivery.
 
-Pickup and delivery are proximity-triggered; this slice does not yet include dialogue, vehicle driving, traffic AI, a skeletal rig, or save/load. The minimap is available; character motion is still procedural rather than a reusable animation rig.
+Pickup and delivery are proximity-triggered. This slice still has no recorded voice acting, vehicle driving, traffic AI, a skeletal rig, or save/load. The minimap is available; character motion is still procedural rather than a reusable animation rig.
 
 ## Build and tests
 ```bash
