@@ -752,6 +752,17 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
     const Mat4 vp=multiply(perspective(.92f,static_cast<float>(width_)/static_cast<float>(height_),.1f,360.0f),view);
     const auto planes=extract_planes(vp);
     const auto&chunks=world.active_chunks();
+    // Each sector keeps only the LOD currently selected by distance. This avoids
+    // retaining two full VBO copies for all 25 resident chunks on mobile GPUs.
+    auto keep_active_lod=[&](GpuChunk&gpu,bool high_lod){
+        GLuint&stale_buffer=high_lod?gpu.low_buffer:gpu.high_buffer;
+        GLsizei&stale_count=high_lod?gpu.low_count:gpu.high_count;
+        if(stale_buffer){
+            glDeleteBuffers(1,&stale_buffer);
+            stale_buffer=0;
+            stale_count=0;
+        }
+    };
 
     // Build both visible geometry and opaque shadow casters once per frame.
     world.gather_dynamic_draw_boxes(dynamic_boxes_);
@@ -812,6 +823,7 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
                 it->x=chunk.x;it->z=chunk.z;
             }
             const bool high_lod=distance_sq<105.0f*105.0f;
+            keep_active_lod(*it,high_lod);
             GLuint&buffer=high_lod?it->high_buffer:it->low_buffer;
             GLsizei&count=high_lod?it->high_count:it->low_count;
             if(buffer==0)upload_chunk(chunk,*it,high_lod);
@@ -869,6 +881,7 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
             it->x=chunk.x;it->z=chunk.z;
         }
         const bool high_lod=distance_sq<105.0f*105.0f;
+        keep_active_lod(*it,high_lod);
         GLuint&buffer=high_lod?it->high_buffer:it->low_buffer;
         GLsizei&count=high_lod?it->high_count:it->low_count;
         if(buffer==0)upload_chunk(chunk,*it,high_lod);
