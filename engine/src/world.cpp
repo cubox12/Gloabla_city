@@ -75,7 +75,10 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
     ellipsoid(p+right*(-0.22f)+Vec3{0,1.47f+bob,0},{0.13f,0.13f,0.145f},shirt,body_yaw);
     ellipsoid(p+right*0.22f+Vec3{0,1.47f+bob,0},{0.13f,0.13f,0.145f},shirt,body_yaw);
     ellipsoid({p.x,1.60f+bob,p.z},{0.085f,0.105f,0.085f},skin);
-    ellipsoid({p.x,1.78f+bob,p.z},{0.145f,0.18f,0.13f},skin);
+    Box head{{p.x,1.78f+bob,p.z},{0.145f,0.18f,0.13f},skin,false};
+    head.shape=GeometryShape::TaperedHead;
+    head.yaw=body_yaw;
+    out.push_back(head);
     // Rear hair mass and crown create a more natural head silhouette.
     ellipsoid(p-f*0.045f+Vec3{0,1.79f+bob,0},{0.139f,0.145f,0.112f},hair);
     ellipsoid({p.x,1.91f+bob,p.z},{0.148f,0.075f,0.134f},hair);
