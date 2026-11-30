@@ -193,8 +193,10 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
         }
     }
 
-    const Color facades[]={{0.66f,0.63f,0.57f,1},{0.53f,0.57f,0.57f,1},
-        {0.70f,0.66f,0.59f,1},{0.47f,0.51f,0.53f,1},{0.62f,0.55f,0.47f,1}};
+    const Color facades[]={{0.69f,0.58f,0.45f,1},{0.47f,0.56f,0.55f,1},
+        {0.74f,0.65f,0.52f,1},{0.45f,0.52f,0.61f,1},{0.62f,0.48f,0.38f,1}};
+    const Color facade_accents[]={{0.44f,0.21f,0.16f,1},{0.12f,0.31f,0.36f,1},
+        {0.58f,0.37f,0.16f,1},{0.20f,0.31f,0.23f,1}};
     const Color bark{0.28f,0.18f,0.12f,1};
     const Color leaf_a{0.13f,0.31f,0.18f,1};
     const Color leaf_b{0.19f,0.39f,0.22f,1};
@@ -306,6 +308,12 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
             add({{upper_x,band,upper_z+upper_d+0.035f},{upper_w,0.055f,0.045f},
                 base_color,false},false);
         }
+        // Slim colored facade fins give each building a recognizable rhythm.
+        const Color accent=facade_accents[(seed>>5U)&3U];
+        for(float side:{-1.0f,1.0f})
+            add({{upper_x+side*(upper_w-0.22f),podium_height+upper_height*0.52f,
+                    upper_z-upper_d-0.075f},
+                {0.13f,upper_height*0.34f,0.055f},accent,false},false);
 
         // Storefront glazing, recessed door and quiet signage make the ground floor readable.
         add({{x,1.55f,z-d-0.055f},{0.62f,0.86f,0.055f},glass,false},false);
