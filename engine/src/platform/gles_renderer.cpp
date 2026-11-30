@@ -625,7 +625,7 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
     const bool complete=world.mission_completed();
     const int stage=static_cast<int>(world.mission_stage());
     if(hud_cached_width_!=width_||hud_cached_height_!=height_||
-       hud_cached_distance_!=distance||hud_cached_complete_!=complete||hud_cached_stage_!=stage){
+       hud_cached_distance_!=distance||hud_cached_complete_!=complete||hud_cached_stage_!=stage||\n       hud_cached_story_beat_!=static_cast<int>(world.story_beat())){
         hud_vertices_.clear();
         hud_vertices_.reserve(36000);
         auto add_vertex=[&](float px,float py,const Color&color){
@@ -638,7 +638,7 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
             add_vertex(x,y,color);add_vertex(x+w,y+h,color);add_vertex(x,y+h,color);
         };
         const float panel_width=std::min(static_cast<float>(width_-24),520.0f);
-        const float panel_height=137.0f;
+        const float panel_height=162.0f;
         const float scale=std::max(1.15f,std::min(2.5f,
             std::min(static_cast<float>(width_)/500.0f,static_cast<float>(height_)/260.0f)));
         rect(12,12,panel_width,panel_height,{0.025f,0.055f,0.075f,0.90f});
@@ -663,7 +663,7 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
         };
         char distance_line[32]{};
         std::snprintf(distance_line,sizeof(distance_line),"DISTANCIA %03d M",distance);
-        draw_text("GLOBAL CITY MISION 01",27,24,white);
+        draw_text("GLOBAL CITY CAPITULO 01",27,24,white);
         if(stage==0){
             draw_text("BUSCA COCHE AZUL",27,51,white);
             draw_text(distance_line,27,78,white);
@@ -674,9 +674,9 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
             draw_text("ENTREGA COMPLETADA",27,51,white);
             draw_text("PRIMER REPARTO LISTO",27,78,white);
         }
-        draw_text("JOYSTICK IZQ  CAMARA DER",27,105,muted);
+        draw_text(world.story_caption(),27,105,muted);\n        draw_text("JOYSTICK IZQ  CAMARA DER",27,132,muted);
         hud_cached_width_=width_;hud_cached_height_=height_;
-        hud_cached_distance_=distance;hud_cached_complete_=complete;hud_cached_stage_=stage;
+        hud_cached_distance_=distance;hud_cached_complete_=complete;hud_cached_stage_=stage;\n        hud_cached_story_beat_=static_cast<int>(world.story_beat());
         hud_vertex_count_=static_cast<GLsizei>(hud_vertices_.size()/10U);
         glBindBuffer(GL_ARRAY_BUFFER,hud_vertex_buffer_);
         glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(hud_vertices_.size()*sizeof(float)),
