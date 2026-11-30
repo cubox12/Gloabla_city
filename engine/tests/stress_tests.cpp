@@ -87,6 +87,11 @@ int main(){
     // Count the exact non-instanced vertex output of each primitive and both resident LODs.
     // Each vertex stores position (3), normal (3) and albedo/alpha (4) floats.
     const std::size_t estimated_gpu_bytes=peak_gpu_vertices*10U*sizeof(float);
+    if(estimated_gpu_bytes>=32U*1024U*1024U){
+        std::cerr<<"GPU memory budget exceeded: vertices="<<peak_gpu_vertices
+            <<" estimated MiB="<<(estimated_gpu_bytes/(1024.0*1024.0))
+            <<" static/dynamic boxes="<<peak_gpu_boxes<<'\\n';
+    }
     assert(estimated_gpu_bytes<32U*1024U*1024U);
     assert(world.building_count()<=100);
     for(const Agent&a:agents)assert(std::isfinite(a.x)&&std::isfinite(a.z));
