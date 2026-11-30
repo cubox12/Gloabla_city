@@ -244,9 +244,9 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
         const Color facade=facades[seed%5U];
         const Color base_color{facade.r*0.88f,facade.g*0.88f,facade.b*0.88f,1};
         const Color trim{0.82f,0.79f,0.72f,1};
-        const Color glass{0.11f,0.25f,0.31f,1};
-        const Color warm_glass{0.46f,0.36f,0.22f,1};
-        const Color window_frame{0.105f,0.125f,0.135f,1};
+        const Color glass{0.18f,0.34f,0.43f,1};
+        const Color warm_glass{0.52f,0.40f,0.25f,1};
+        const Color window_frame{0.075f,0.090f,0.105f,1};
 
         // Collision is a single footprint; visible geometry is split into a podium
         // and a slightly inset tower so every building has a more natural skyline.
