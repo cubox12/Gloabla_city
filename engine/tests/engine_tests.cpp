@@ -46,6 +46,12 @@ int main(){
     assert(world.streaming_stats().active_chunks==25);
     assert(world.building_count()==100);
     assert(world.static_box_count()>1000);
+    std::size_t roof_parapets=0;
+    for(const WorldChunk&chunk:world.active_chunks())for(const Box&box:chunk.high_detail_boxes){
+        if(std::abs(box.color.r-0.40f)<1.0e-5f&&std::abs(box.color.g-0.43f)<1.0e-5f&&
+           std::abs(box.color.b-0.43f)<1.0e-5f)++roof_parapets;
+    }
+    assert(roof_parapets==world.building_count()*4U);
     std::size_t crosswalk_count=0;
     for(const WorldChunk&chunk:world.active_chunks()){
         for(const Box&box:chunk.high_detail_boxes){
