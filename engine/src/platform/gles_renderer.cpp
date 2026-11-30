@@ -440,11 +440,11 @@ bool GlesRenderer::initialize(){
         "float shadow=1.0;"
         "if(uShadowsEnabled>0.5){vec3 sc=vShadowPosition.xyz/max(vShadowPosition.w,0.00001);sc=sc*0.5+0.5;"
         "if(sc.x>0.002&&sc.x<0.998&&sc.y>0.002&&sc.y<0.998&&sc.z>0.0&&sc.z<1.0){"
-        "vec2 texel=1.0/vec2(textureSize(uShadowMap,0));float bias=max(0.00045,0.0018*(1.0-diffuse));float litSamples=0.0;"
+        "vec2 texel=1.0/vec2(textureSize(uShadowMap,0));float bias=max(0.00075,0.0024*(1.0-diffuse));float litSamples=0.0;"
         "for(int y=0;y<2;++y)for(int x=0;x<2;++x){vec2 offset=(vec2(float(x),float(y))-vec2(0.5))*texel;float stored=texture(uShadowMap,sc.xy+offset).r;litSamples+=step(sc.z-bias,stored);}"
         "shadow=litSamples*0.25;}}"
-        "vec3 ambient=mix(vec3(0.16,0.18,0.20),vec3(0.30,0.34,0.38),hemisphere);"
-        "vec3 lit=albedo*(ambient+vec3(0.78)*diffuse*mix(0.30,1.0,shadow))+vec3(specular*mix(0.42,1.0,shadow));"
+        "vec3 ambient=mix(vec3(0.20,0.22,0.25),vec3(0.35,0.40,0.45),hemisphere);"
+        "vec3 lit=albedo*(ambient+vec3(0.78)*diffuse*mix(0.38,1.0,shadow))+vec3(specular*mix(0.50,1.0,shadow));"
         "float fresnel=pow(1.0-max(dot(N,V),0.0),5.0)*glass;"
         "lit+=vec3(0.018,0.040,0.060)*fresnel;"
         "float warmSurface=smoothstep(0.10,0.28,albedo.r-albedo.b)*smoothstep(0.08,0.24,albedo.g-albedo.b);"
@@ -840,7 +840,7 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
     const Vec3 light_direction=normalize({-0.42f,0.84f,0.34f});
     const Vec3 light_eye=target+light_direction*120.0f;
     const Mat4 light_view=look_at(light_eye,target);
-    const Mat4 light_projection=orthographic(-108.0f,108.0f,-108.0f,108.0f,1.0f,280.0f);
+    const Mat4 light_projection=orthographic(-72.0f,72.0f,-72.0f,72.0f,1.0f,240.0f);
     const Mat4 light_mvp=multiply(light_projection,light_view);
     const bool shadows_active=shadow_framebuffer_!=0&&shadow_depth_texture_!=0&&
         shadow_program_!=0&&shadow_vertex_buffer_!=0&&light_mvp_location_>=0&&
