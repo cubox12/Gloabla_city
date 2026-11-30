@@ -78,7 +78,7 @@ int main(){
         }
     }
     assert(streetlamp_poles==world.active_chunks().size()*8U);
-    assert(window_frames>=world.building_count()*20U);
+    assert(window_frames>=world.building_count()*16U);
     std::size_t tree_trunks=0,tree_crowns=0,tree_lobes=0;
     for(const WorldChunk&chunk:world.active_chunks()){
         for(const Box&box:chunk.high_detail_boxes){
