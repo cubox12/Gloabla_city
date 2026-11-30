@@ -70,9 +70,9 @@ int main(){
                 std::abs(box.color.r-0.26f)<1.0e-5f&&
                 std::abs(box.color.g-0.28f)<1.0e-5f;
             if(!lamp_pole) {
-                const bool window_frame=std::abs(box.color.r-0.105f)<1.0e-5f&&
-                    std::abs(box.color.g-0.125f)<1.0e-5f&&
-                    std::abs(box.color.b-0.135f)<1.0e-5f;
+                const bool window_frame=std::abs(box.color.r-0.075f)<1.0e-5f&&
+                    std::abs(box.color.g-0.090f)<1.0e-5f&&
+                    std::abs(box.color.b-0.105f)<1.0e-5f;
                 if(window_frame)++window_frames;
                 continue;
             }
