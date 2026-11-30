@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cmath>
 #include <iostream>
+#include <string>
 #include <vector>
 
 int main(){
@@ -46,6 +47,21 @@ int main(){
     assert(world.streaming_stats().active_chunks==25);
     assert(world.building_count()==100);
     assert(world.static_box_count()>1000);
+    assert(world.story_beat()==0);
+    assert(std::string(world.story_caption()).find("NICO:")==0);
+    assert(world.ambient_npc_count()==5);
+    std::size_t benches=0;
+    for(const WorldChunk&chunk:world.active_chunks())for(const Box&box:chunk.high_detail_boxes)
+        if(std::abs(box.color.r-0.39f)<1.0e-5f&&std::abs(box.color.g-0.22f)<1.0e-5f&&
+           std::abs(box.center.y-0.62f)<1.0e-5f)++benches;
+    assert(benches==world.active_chunks().size());
+    CityWorld ai_world;
+    const Vec3 npc_start=ai_world.ambient_npc_position(0);
+    for(int i=0;i<180;++i)ai_world.update(1.0f/60.0f,{0.27f,-0.96f});
+    const Vec3 npc_after=ai_world.ambient_npc_position(0);
+    assert(std::sqrt((npc_after.x-npc_start.x)*(npc_after.x-npc_start.x)+
+        (npc_after.z-npc_start.z)*(npc_after.z-npc_start.z))>1.0f);
+    assert(ai_world.ambient_npc_watching_player(0));
     std::size_t roof_parapets=0;
     for(const WorldChunk&chunk:world.active_chunks())for(const Box&box:chunk.high_detail_boxes){
         if(std::abs(box.color.r-0.40f)<1.0e-5f&&std::abs(box.color.g-0.43f)<1.0e-5f&&
