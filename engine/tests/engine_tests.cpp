@@ -179,6 +179,7 @@ int main(){
     for(int i=0;i<900&&world.mission_stage()==global_engine::MissionStage::FindVehicle;++i)
         world.update(1.0f/60.0f,{1.0f,-0.0625f});
     assert(world.mission_stage()==global_engine::MissionStage::DeliverPackage);
+    assert(world.story_beat()==1);
     assert(!world.mission_completed());
     assert(world.mission_target().x==160.0f&&world.mission_target().z==-64.0f);
     std::vector<global_engine::Box> carrying;
@@ -191,6 +192,7 @@ int main(){
     }
     assert(world.mission_completed());
     assert(world.mission_stage()==global_engine::MissionStage::Completed);
+    assert(world.story_beat()==3);
     assert(world.mission_distance()<=4.25f);
     assert(!world.player_intersects_building());
 
