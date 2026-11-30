@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -61,7 +62,24 @@ public:
     bool mission_completed() const noexcept { return mission_state_ == MissionState::Completed; }
     const Vec3& mission_target() const noexcept { return mission_target_; }
     float mission_distance() const noexcept { return mission_distance_; }
+    std::uint8_t story_beat() const noexcept { return story_beat_; }
+    const char* story_caption() const noexcept;
+    std::size_t ambient_npc_count() const noexcept { return ambient_npcs_.size(); }
+    const Vec3& ambient_npc_position(std::size_t index) const noexcept {
+        return ambient_npcs_[index % ambient_npcs_.size()].position;
+    }
+    bool ambient_npc_watching_player(std::size_t index) const noexcept {
+        return ambient_npcs_[index % ambient_npcs_.size()].watching;
+    }
 private:
+    struct AmbientNpc {
+        Vec3 position{}, route_start{}, route_end{}, facing{0.0f,0.0f,1.0f};
+        float speed{1.15f}, animation_phase{0.0f}, pause_timer{0.0f};
+        int direction{1};
+        bool walking{true}, watching{false};
+    };
+    void initialize_ambient_npcs() noexcept;
+    void update_ambient_npcs(float delta_seconds) noexcept;
     WorldChunk generate_chunk(int chunk_x, int chunk_z) const;
     void sync_chunks();
     bool collides_with_building(const Vec3& candidate) const noexcept;
@@ -79,6 +97,9 @@ private:
     MissionState mission_state_{MissionState::InProgress};
     MissionStage mission_stage_{MissionStage::FindVehicle};
     float npc_elapsed_{0.0f};
+    std::array<AmbientNpc,5> ambient_npcs_{};
+    Vec3 npc_anchor_position_{};
+    std::uint8_t story_beat_{0};
     std::size_t active_building_count_{0};
     std::uint64_t static_geometry_revision_{0};
     StreamingStats streaming_stats_{};
