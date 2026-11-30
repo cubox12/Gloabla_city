@@ -100,6 +100,7 @@ private:
     std::array<AmbientNpc,5> ambient_npcs_{};
     Vec3 npc_anchor_position_{};
     std::uint8_t story_beat_{0};
+    float story_line_timer_{0.0f};
     std::size_t active_building_count_{0};
     std::uint64_t static_geometry_revision_{0};
     StreamingStats streaming_stats_{};
