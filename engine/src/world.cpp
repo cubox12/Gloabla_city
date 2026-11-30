@@ -237,6 +237,14 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
     const Color bench_metal{0.14f,0.17f,0.18f,1};
     const float bench_x=ox+6.65f,bench_z=oz+11.0f;
     add({{bench_x,0.62f,bench_z},{0.92f,0.10f,0.30f},bench_wood,false},true);
+    Box street_bin{{ox+6.15f,0.52f,oz+14.3f},{0.25f,0.52f,0.25f},
+        {0.20f,0.24f,0.25f,1},false};
+    street_bin.shape=GeometryShape::Cylinder;
+    add(street_bin,true);
+    add({{ox+6.15f,1.06f,oz+14.3f},{0.29f,0.06f,0.29f},
+        {0.10f,0.13f,0.15f,1},false},false);
+    add({{ox+6.15f,0.69f,oz+14.03f},{0.11f,0.10f,0.018f},
+        {0.28f,0.48f,0.34f,1},false},false);
     add({{bench_x,1.00f,bench_z+0.23f},{0.92f,0.38f,0.09f},bench_wood,false},true);
     for(float side:{-0.70f,0.70f})
         add({{bench_x+side,0.31f,bench_z},{0.075f,0.31f,0.075f},bench_metal,false},true);
@@ -399,7 +407,7 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
 void CityWorld::reset(){
     player_position_={};player_velocity_={};player_facing_={0.0f,0.0f,-1.0f};
     player_animation_phase_=0.0f;npc_elapsed_=0.0f;
-    story_beat_=0;
+    story_beat_=0;story_line_timer_=0.0f;
     vehicle_position_={96.0f,0.0f,-6.0f};
     mission_target_=vehicle_position_;
     mission_distance_=std::sqrt(mission_target_.x*mission_target_.x+
@@ -522,7 +530,9 @@ const char* CityWorld::story_caption() const noexcept {
     switch(story_beat_){
         case 1:return "RADIO: NO ABRAS EL PAQUETE.";
         case 2:return "MARA: NO DEBIAN ENVIARTE AQUI.";
-        case 3:return "MARA: ESTO APENAS COMIENZA.";
+        case 3:return "NICO: EL PAQUETE ESTA VACIO.";
+        case 4:return "MARA: MIRA DETRAS DE TI.";
+        case 5:return "RADIO: SENAL PERDIDA.";
         default:return "NICO: ULTIMA ENTREGA DEL TURNO.";
     }
 }
@@ -568,7 +578,7 @@ void CityWorld::update(float delta,const InputState&input){
     mission_distance_=std::sqrt(mdx*mdx+mdz*mdz);
     if(mission_stage_==MissionStage::FindVehicle&&mission_distance_<=kMissionCompleteRadius){
         mission_stage_=MissionStage::DeliverPackage;
-        story_beat_=1;
+        story_beat_=1;story_line_timer_=0.0f;
         mission_target_={160.0f,0.0f,-64.0f};
         mdx=player_position_.x-mission_target_.x;
         mdz=player_position_.z-mission_target_.z;
@@ -580,6 +590,15 @@ void CityWorld::update(float delta,const InputState&input){
         mission_stage_=MissionStage::Completed;
         mission_state_=MissionState::Completed;
         story_beat_=3;
+        story_line_timer_=0.0f;
+    }
+    // The closing exchange is paced as subtitles instead of dumping every line at once.
+    if(story_beat_>=3&&story_beat_<5){
+        story_line_timer_+=dt;
+        if(story_line_timer_>=3.7f){
+            ++story_beat_;
+            story_line_timer_=0.0f;
+        }
     }
 }
 void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
