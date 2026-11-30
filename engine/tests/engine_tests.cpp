@@ -55,7 +55,7 @@ int main(){
         }
     }
     assert(crosswalk_count==world.active_chunks().size()*80U);
-    std::size_t streetlamp_poles=0;
+    std::size_t streetlamp_poles=0,window_frames=0;
     for(const WorldChunk&chunk:world.active_chunks()){
         for(const Box&box:chunk.high_detail_boxes){
             const bool lamp_pole=std::abs(box.center.y-2.05f)<1.0e-5f&&
@@ -63,7 +63,13 @@ int main(){
                 std::abs(box.half_extent.z-0.075f)<1.0e-5f&&
                 std::abs(box.color.r-0.26f)<1.0e-5f&&
                 std::abs(box.color.g-0.28f)<1.0e-5f;
-            if(!lamp_pole)continue;
+            if(!lamp_pole) {
+                const bool window_frame=std::abs(box.color.r-0.105f)<1.0e-5f&&
+                    std::abs(box.color.g-0.125f)<1.0e-5f&&
+                    std::abs(box.color.b-0.135f)<1.0e-5f;
+                if(window_frame)++window_frames;
+                continue;
+            }
             ++streetlamp_poles;
             const float road_x=std::round(box.center.x/32.0f)*32.0f;
             const float road_z=std::round(box.center.z/32.0f)*32.0f;
@@ -72,7 +78,8 @@ int main(){
         }
     }
     assert(streetlamp_poles==world.active_chunks().size()*8U);
-    std::size_t tree_trunks=0,tree_crowns=0;
+    assert(window_frames>=world.building_count()*24U);
+    std::size_t tree_trunks=0,tree_crowns=0,tree_lobes=0;
     for(const WorldChunk&chunk:world.active_chunks()){
         for(const Box&box:chunk.high_detail_boxes){
             const bool tree_trunk=box.shape==GeometryShape::Cylinder&&
@@ -87,6 +94,7 @@ int main(){
                 std::abs(box.color.g-0.39f)<1.0e-5f;
             if(tree_trunk)++tree_trunks;
             if(leaf_a)++tree_crowns;
+            if(leaf_b)++tree_lobes;
             if(!tree_trunk&&!leaf_a&&!leaf_b)continue;
             for(const Box&building:chunk.collision_boxes){
                 const bool overlaps_x=std::abs(box.center.x-building.center.x)<
@@ -106,6 +114,7 @@ int main(){
     }
     assert(tree_trunks==world.active_chunks().size()*4U);
     assert(tree_crowns==world.active_chunks().size()*4U);
+    assert(tree_lobes==world.active_chunks().size()*16U);
     assert(!world.player_intersects_building());
     assert(world.mission_state()==global_engine::MissionState::InProgress);
     assert(world.mission_stage()==global_engine::MissionStage::FindVehicle);
