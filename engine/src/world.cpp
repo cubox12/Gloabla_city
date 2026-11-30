@@ -270,6 +270,13 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
             {0.34f,0.37f,0.37f,1},false};
         roof_cap.shape=GeometryShape::SoftBox;
         add(roof_cap,true);
+        // Low parapet walls give each roof a finished architectural edge and hide
+        // the flat top silhouette without adding large high-poly roof objects.
+        const Color parapet_color{0.40f,0.43f,0.43f,1};
+        add({{upper_x,h+0.47f,upper_z-upper_d},{upper_w,0.18f,0.065f},parapet_color,false},true);
+        add({{upper_x,h+0.47f,upper_z+upper_d},{upper_w,0.18f,0.065f},parapet_color,false},true);
+        add({{upper_x-upper_w,h+0.47f,upper_z},{0.065f,0.18f,upper_d},parapet_color,false},true);
+        add({{upper_x+upper_w,h+0.47f,upper_z},{0.065f,0.18f,upper_d},parapet_color,false},true);
 
         // Clean corner lines and a restrained floor belt break up the large facade planes.
         for(float sx:{-1.0f,1.0f})for(float sz:{-1.0f,1.0f})
