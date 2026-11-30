@@ -215,17 +215,17 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
             add(branch,true);
         }
         Box crown{{tree.x,2.68f,tree.z},{0.86f,0.88f,0.86f},leaf_a,false};
-        crown.shape=GeometryShape::Ellipsoid;
+        crown.shape=GeometryShape::Foliage;
         add(crown,true);
         for(float side:{-1.0f,1.0f}){
             Box foliage{{tree.x+side*0.34f,2.53f,tree.z+side*0.10f},
                 {0.55f,0.58f,0.56f},leaf_b,false};
-            foliage.shape=GeometryShape::Ellipsoid;
+            foliage.shape=GeometryShape::Foliage;
             add(foliage,true);
         }
         Box outer_foliage{{tree.x+0.24f,2.34f,tree.z-0.31f},
             {0.48f,0.51f,0.49f},leaf_b,false};
-        outer_foliage.shape=GeometryShape::Ellipsoid;
+        outer_foliage.shape=GeometryShape::Foliage;
         add(outer_foliage,true);
     }
 
@@ -301,37 +301,36 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
         for(int floor=0;floor<floors;++floor){
             const float y=4.9f+static_cast<float>(floor)*3.05f;
             if(y>h-0.8f)continue;
+            const float front_z=upper_z-upper_d-0.045f;
+            const float back_z=upper_z+upper_d+0.045f;
+            // Three bays across selected frontages; side facades use a compact two-bay
+            // or single-centre layout so added detail does not inflate the chunk budget.
             for(int col=0;col<window_columns;++col){
-                const float column_offset=window_columns==3?
+                const float offset=window_columns==3?
                     (static_cast<float>(col)-1.0f)*0.66f:
                     (static_cast<float>(col)-0.5f)*0.92f;
-                const float wx=upper_x+column_offset*upper_w;
+                const float wx=upper_x+offset*upper_w;
                 const bool warm=(hash_cell(gx+col,gz+floor,91)&7U)==0U;
                 const Color pane=warm?warm_glass:glass;
-                // A dark, slightly oversized surround sits behind each pane. The glass
-                // is offset toward the exterior so the frame remains visible without z-fighting.
-                const float front_z=upper_z-upper_d-0.045f;
-                const float back_z=upper_z+upper_d+0.045f;
                 add({{wx,y,front_z},{0.77f,0.86f,0.035f},window_frame,false},false);
                 add({{wx,y,back_z},{0.77f,0.86f,0.035f},window_frame,false},false);
                 add({{wx,y,front_z-0.055f},{0.68f,0.77f,0.045f},pane,false},false);
                 add({{wx,y,back_z+0.055f},{0.68f,0.77f,0.045f},pane,false},false);
-                // Three windows across the main frontage; side walls retain two wider openings.
-                if(window_columns==2||col!=1){
-                    const float side_offset=window_columns==3?
-                        (static_cast<float>(col)-1.0f)*0.66f:
-                        (static_cast<float>(col)-0.5f)*0.92f;
-                    const float wz=upper_z+side_offset*upper_d;
-                    const float left_x=upper_x-upper_w-0.045f;
-                    const float right_x=upper_x+upper_w+0.045f;
-                    add({{left_x,y,wz},{0.035f,0.86f,0.77f},window_frame,false},false);
-                    add({{right_x,y,wz},{0.035f,0.86f,0.77f},window_frame,false},false);
-                    add({{left_x-0.055f,y,wz},{0.045f,0.77f,0.68f},pane,false},false);
-                    add({{right_x+0.055f,y,wz},{0.045f,0.77f,0.68f},pane,false},false);
-                }
+            }
+            const int side_columns=window_columns==3?1:2;
+            for(int col=0;col<side_columns;++col){
+                const float offset=side_columns==1?0.0f:(static_cast<float>(col)-0.5f)*0.92f;
+                const float wz=upper_z+offset*upper_d;
+                const bool warm=(hash_cell(gx+col,gz+floor,117)&7U)==0U;
+                const Color pane=warm?warm_glass:glass;
+                const float left_x=upper_x-upper_w-0.045f;
+                const float right_x=upper_x+upper_w+0.045f;
+                add({{left_x,y,wz},{0.035f,0.86f,0.77f},window_frame,false},false);
+                add({{right_x,y,wz},{0.035f,0.86f,0.77f},window_frame,false},false);
+                add({{left_x-0.055f,y,wz},{0.045f,0.77f,0.68f},pane,false},false);
+                add({{right_x+0.055f,y,wz},{0.045f,0.77f,0.68f},pane,false},false);
             }
         }
-
         // Selected floors get projecting balconies with a slab, glass rail and metal cap.
         for(int floor=1;floor<floors;floor+=2){
             const float y=4.25f+static_cast<float>(floor)*3.05f;
