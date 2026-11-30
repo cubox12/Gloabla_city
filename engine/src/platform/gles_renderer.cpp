@@ -410,9 +410,11 @@ bool GlesRenderer::initialize(){
         "outColor=vec4(mix(grade,sky,fog),vColor.a); }\n";
     glClearColor(0.55f,0.72f,0.82f,1.0f);
     gpu_chunks_.reserve(25);
-    dynamic_boxes_.reserve(224);
-    dynamic_vertices_.reserve(256U*960U*10U);
-    shadow_dynamic_vertices_.reserve(256U*960U*10U);
+    dynamic_boxes_.reserve(256);
+    // Dynamic humanoids contain mostly tapered 720-vertex parts; reserve to that
+    // realistic upper bound rather than the old 960-vertex-per-box worst case.
+    dynamic_vertices_.reserve(256U*720U*10U);
+    shadow_dynamic_vertices_.reserve(256U*720U*10U);
     hud_vertices_.reserve(36000U);
     control_vertices_.reserve(16000U);
     GLuint v=compile(GL_VERTEX_SHADER,vs);
