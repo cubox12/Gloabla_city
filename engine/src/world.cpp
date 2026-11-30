@@ -205,6 +205,15 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
         Box trunk{{tree.x,1.0f,tree.z},{0.13f,1.0f,0.13f},bark,false};
         trunk.shape=GeometryShape::Cylinder;
         add(trunk,true);
+        // Two low-poly branches break the straight-pole silhouette without
+        // expanding the canopy into the road or adjacent building footprints.
+        for(float side:{-1.0f,1.0f}){
+            Box branch{{tree.x+side*0.25f,1.95f,tree.z},{0.065f,0.57f,0.065f},bark,false};
+            branch.shape=GeometryShape::Cylinder;
+            branch.yaw=side*1.5707963f;
+            branch.pitch=0.72f;
+            add(branch,true);
+        }
         Box crown{{tree.x,2.68f,tree.z},{0.86f,0.88f,0.86f},leaf_a,false};
         crown.shape=GeometryShape::Ellipsoid;
         add(crown,true);
@@ -213,6 +222,10 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
                 {0.55f,0.58f,0.56f},leaf_b,false};
             foliage.shape=GeometryShape::Ellipsoid;
             add(foliage,true);
+            Box outer_foliage{{tree.x+side*0.24f,2.34f,tree.z-side*0.31f},
+                {0.48f,0.51f,0.49f},leaf_b,false};
+            outer_foliage.shape=GeometryShape::Ellipsoid;
+            add(outer_foliage,true);
         }
     }
 
@@ -287,8 +300,8 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
         for(int floor=0;floor<floors;++floor){
             const float y=4.9f+static_cast<float>(floor)*3.05f;
             if(y>h-0.8f)continue;
-            for(int col=0;col<2;++col){
-                const float wx=upper_x+(static_cast<float>(col)-0.5f)*upper_w*0.92f;
+            for(int col=0;col<3;++col){
+                const float wx=upper_x+(static_cast<float>(col)-1.0f)*upper_w*0.66f;
                 const bool warm=(hash_cell(gx+col,gz+floor,91)&7U)==0U;
                 const Color pane=warm?warm_glass:glass;
                 // A dark, slightly oversized surround sits behind each pane. The glass
@@ -299,7 +312,7 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
                 add({{wx,y,back_z},{0.77f,0.86f,0.035f},window_frame,false},false);
                 add({{wx,y,front_z-0.055f},{0.68f,0.77f,0.045f},pane,false},false);
                 add({{wx,y,back_z+0.055f},{0.68f,0.77f,0.045f},pane,false},false);
-                const float wz=upper_z+(static_cast<float>(col)-0.5f)*upper_d*0.92f;
+                const float wz=upper_z+(static_cast<float>(col)-1.0f)*upper_d*0.66f;
                 const float left_x=upper_x-upper_w-0.045f;
                 const float right_x=upper_x+upper_w+0.045f;
                 add({{left_x,y,wz},{0.035f,0.86f,0.77f},window_frame,false},false);
