@@ -38,7 +38,7 @@ int main(){
     std::vector<double> frame_ms;frame_ms.reserve(frames);
     std::vector<global_engine::Box> dynamic_boxes;dynamic_boxes.reserve(144);
     std::vector<global_engine::Box> render_boxes;render_boxes.reserve(19000);
-    std::size_t peak_chunks=0,peak_boxes=0,peak_gpu_boxes=0,peak_gpu_vertices=0;
+    std::size_t peak_chunks=0,peak_boxes=0,peak_gpu_boxes=0,peak_gpu_vertices=0,peak_shadow_vertices=0;
     for(int frame=0;frame<frames;++frame){
         const auto begin=clock::now();
         world.update(dt,{1.0f,0.0f});
@@ -72,10 +72,15 @@ int main(){
         peak_chunks=std::max(peak_chunks,s.active_chunks);
         peak_boxes=std::max(peak_boxes,s.resident_boxes);
         peak_gpu_boxes=std::max(peak_gpu_boxes,static_gpu_boxes+dynamic_boxes.size()+agents.size());
-        std::size_t dynamic_vertices=0;
-        for(const auto&box:dynamic_boxes)dynamic_vertices+=vertex_count(box,true);
+        std::size_t dynamic_vertices=0,shadow_dynamic_vertices=0;
+        for(const auto&box:dynamic_boxes){
+            const std::size_t vertices=vertex_count(box,true);
+            dynamic_vertices+=vertices;
+            if(box.color.a>=0.99f)shadow_dynamic_vertices+=vertices;
+        }
         const std::size_t total_gpu_vertices=static_gpu_vertices+dynamic_vertices+agents.size()*36U;
         peak_gpu_vertices=std::max(peak_gpu_vertices,total_gpu_vertices);
+        peak_shadow_vertices=std::max(peak_shadow_vertices,shadow_dynamic_vertices);
         assert(s.active_chunks<=25);
         assert(s.resident_boxes<19000);
         assert(!world.player_intersects_building());
@@ -88,15 +93,16 @@ int main(){
     assert(s.generated_chunks>100);
     assert(s.evicted_chunks>0);
     assert(peak_chunks==25);
-    // Count the exact non-instanced vertex output of the single active LOD per sector.
-    // Each vertex stores position (3), normal (3) and albedo/alpha (4) floats.
-    const std::size_t estimated_gpu_bytes=peak_gpu_vertices*10U*sizeof(float);
-    if(estimated_gpu_bytes>=32U*1024U*1024U){
-        std::cerr<<"GPU memory budget exceeded: vertices="<<peak_gpu_vertices
-            <<" estimated MiB="<<(estimated_gpu_bytes/(1024.0*1024.0))
-            <<" static/dynamic boxes="<<peak_gpu_boxes<<'\n';
-    }
-    assert(estimated_gpu_bytes<32U*1024U*1024U);
+    // Estimate active scene VBOs, the extra opaque shadow-caster VBO, and
+    // the depth-only shadow target (D24 conservatively rounded to four bytes).
+    constexpr std::size_t bytes_per_vertex=10U*sizeof(float);
+    constexpr std::size_t shadow_map_size=1536U;
+    const std::size_t active_vbo_bytes=peak_gpu_vertices*bytes_per_vertex;
+    const std::size_t shadow_vbo_bytes=peak_shadow_vertices*bytes_per_vertex;
+    const std::size_t shadow_depth_bytes=shadow_map_size*shadow_map_size*4U;
+    const std::size_t estimated_gpu_bytes=active_vbo_bytes+shadow_vbo_bytes+shadow_depth_bytes;
+    assert(active_vbo_bytes<32U*1024U*1024U);
+    assert(estimated_gpu_bytes<48U*1024U*1024U);
     assert(world.building_count()<=100);
     for(const Agent&a:agents)assert(std::isfinite(a.x)&&std::isfinite(a.z));
     std::cout<<"LOW-END CPU STRESS PASS\n"
@@ -105,8 +111,12 @@ int main(){
              <<"chunk generated/evicted: "<<s.generated_chunks<<"/"<<s.evicted_chunks<<"\n"
              <<"peak resident chunks/high-detail boxes: "<<peak_chunks<<"/"<<peak_boxes<<"\n"
              <<"peak selected LOD + dynamic/crowd boxes: "<<peak_gpu_boxes<<"\n"
-             <<"peak generated vertices across both LODs: "<<peak_gpu_vertices<<"\n"
-             <<"estimated non-instanced vertex memory: "<<(estimated_gpu_bytes/(1024.0*1024.0))<<" MiB\n"
+             <<"peak active-LOD vertices: "<<peak_gpu_vertices<<"\n"
+             <<"opaque shadow caster vertices: "<<peak_shadow_vertices<<"\n"
+             <<"active VBO memory: "<<(active_vbo_bytes/(1024.0*1024.0))<<" MiB\n"
+             <<"shadow VBO memory: "<<(shadow_vbo_bytes/(1024.0*1024.0))<<" MiB\n"
+             <<"1536x1536 D24 shadow target: "<<(shadow_depth_bytes/(1024.0*1024.0))<<" MiB\n"
+             <<"estimated scene GPU memory: "<<(estimated_gpu_bytes/(1024.0*1024.0))<<" MiB\n"
              <<"CPU frame ms p50/p95/max: "<<p50<<"/"<<p95<<"/"<<worst<<"\n"
              <<"30 FPS CPU budget: 33.33 ms (host result; not Android GPU performance)\n";
     return 0;
