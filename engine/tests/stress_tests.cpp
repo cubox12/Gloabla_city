@@ -93,7 +93,7 @@ int main(){
     if(estimated_gpu_bytes>=32U*1024U*1024U){
         std::cerr<<"GPU memory budget exceeded: vertices="<<peak_gpu_vertices
             <<" estimated MiB="<<(estimated_gpu_bytes/(1024.0*1024.0))
-            <<" static/dynamic boxes="<<peak_gpu_boxes<<'\\n';
+            <<" static/dynamic boxes="<<peak_gpu_boxes<<'\n';
     }
     assert(estimated_gpu_bytes<32U*1024U*1024U);
     assert(world.building_count()<=100);
