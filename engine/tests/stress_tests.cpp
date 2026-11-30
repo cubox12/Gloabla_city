@@ -87,7 +87,7 @@ int main(){
     assert(s.generated_chunks>100);
     assert(s.evicted_chunks>0);
     assert(peak_chunks==25);
-    // Count the exact non-instanced vertex output of each primitive and both resident LODs.
+    // Count the exact non-instanced vertex output of the single active LOD per sector.
     // Each vertex stores position (3), normal (3) and albedo/alpha (4) floats.
     const std::size_t estimated_gpu_bytes=peak_gpu_vertices*10U*sizeof(float);
     if(estimated_gpu_bytes>=32U*1024U*1024U){
