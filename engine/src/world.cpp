@@ -297,11 +297,15 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
 
         // Recessed windows use one compact pane per opening to keep the mobile mesh budget small.
         const int floors=std::max(2,std::min(8,static_cast<int>((h-podium_height)/3.05f)));
+        const int window_columns=(style&1U)!=0U?3:2;
         for(int floor=0;floor<floors;++floor){
             const float y=4.9f+static_cast<float>(floor)*3.05f;
             if(y>h-0.8f)continue;
-            for(int col=0;col<3;++col){
-                const float wx=upper_x+(static_cast<float>(col)-1.0f)*upper_w*0.66f;
+            for(int col=0;col<window_columns;++col){
+                const float column_offset=window_columns==3?
+                    (static_cast<float>(col)-1.0f)*0.66f:
+                    (static_cast<float>(col)-0.5f)*0.92f;
+                const float wx=upper_x+column_offset*upper_w;
                 const bool warm=(hash_cell(gx+col,gz+floor,91)&7U)==0U;
                 const Color pane=warm?warm_glass:glass;
                 // A dark, slightly oversized surround sits behind each pane. The glass
@@ -313,8 +317,11 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
                 add({{wx,y,front_z-0.055f},{0.68f,0.77f,0.045f},pane,false},false);
                 add({{wx,y,back_z+0.055f},{0.68f,0.77f,0.045f},pane,false},false);
                 // Three windows across the main frontage; side walls retain two wider openings.
-                if(col!=1){
-                    const float wz=upper_z+(static_cast<float>(col)-1.0f)*upper_d*0.66f;
+                if(window_columns==2||col!=1){
+                    const float side_offset=window_columns==3?
+                        (static_cast<float>(col)-1.0f)*0.66f:
+                        (static_cast<float>(col)-0.5f)*0.92f;
+                    const float wz=upper_z+side_offset*upper_d;
                     const float left_x=upper_x-upper_w-0.045f;
                     const float right_x=upper_x+upper_w+0.045f;
                     add({{left_x,y,wz},{0.035f,0.86f,0.77f},window_frame,false},false);
