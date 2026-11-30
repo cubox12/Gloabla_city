@@ -13,6 +13,7 @@ std::size_t vertex_count(const global_engine::Box&box,bool high_detail=true){
     using global_engine::GeometryShape;
     switch(box.shape){
         case GeometryShape::Ellipsoid:return high_detail?576U:240U;
+        case GeometryShape::Foliage:return high_detail?360U:144U;
         case GeometryShape::Cylinder:return high_detail?144U:96U;
         case GeometryShape::SoftBox:return high_detail?324U:144U;
         case GeometryShape::TaperedTorso:return 720U;
