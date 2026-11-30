@@ -14,6 +14,7 @@ namespace global_engine::platform {
 namespace {
 struct Mat4{std::array<float,16>v{};};
 struct Plane{float x,y,z,w;};
+constexpr GLsizei kShadowMapSize=1536;
 Mat4 identity(){Mat4 m;m.v[0]=m.v[5]=m.v[10]=m.v[15]=1;return m;}
 Mat4 multiply(const Mat4&a,const Mat4&b){Mat4 o;for(int c=0;c<4;++c)for(int r=0;r<4;++r){float s=0;for(int k=0;k<4;++k)s+=a.v[k*4+r]*b.v[c*4+k];o.v[c*4+r]=s;}return o;}
 Mat4 perspective(float fov,float aspect,float n,float f){Mat4 m;float t=1/std::tan(fov*.5f);m.v[0]=t/aspect;m.v[5]=t;m.v[10]=(f+n)/(n-f);m.v[11]=-1;m.v[14]=(2*f*n)/(n-f);return m;}
@@ -441,7 +442,7 @@ bool GlesRenderer::initialize(){
         "if(uShadowsEnabled>0.5){vec3 sc=vShadowPosition.xyz/max(vShadowPosition.w,0.00001);sc=sc*0.5+0.5;"
         "if(sc.x>0.002&&sc.x<0.998&&sc.y>0.002&&sc.y<0.998&&sc.z>0.0&&sc.z<1.0){"
         "vec2 texel=1.0/vec2(textureSize(uShadowMap,0));float bias=max(0.00075,0.0024*(1.0-diffuse));float litSamples=0.0;"
-        "for(int y=0;y<2;++y)for(int x=0;x<2;++x){vec2 offset=(vec2(float(x),float(y))-vec2(0.5))*texel;float stored=texture(uShadowMap,sc.xy+offset).r;litSamples+=step(sc.z-bias,stored);}"
+        "for(int y=0;y<2;++y)for(int x=0;x<2;++x){vec2 offset=(vec2(float(x),float(y))-vec2(0.5))*texel;float stored=texture(uShadowMap,sc.xy+offset).r;litSamples+=smoothstep(sc.z-bias-0.0008,sc.z-bias+0.0008,stored);}"
         "shadow=litSamples*0.25;}}"
         "vec3 ambient=mix(vec3(0.20,0.22,0.25),vec3(0.35,0.40,0.45),hemisphere);"
         "vec3 lit=albedo*(ambient+vec3(0.78)*diffuse*mix(0.38,1.0,shadow))+vec3(specular*mix(0.50,1.0,shadow));"
@@ -537,12 +538,11 @@ bool GlesRenderer::initialize(){
     glGenBuffers(1,&hud_vertex_buffer_);
     glGenBuffers(1,&control_vertex_buffer_);
 
-    constexpr GLsizei shadow_size=1024;
     if(shadow_program_&&shadow_mvp_location_>=0&&light_mvp_location_>=0&&
        shadow_map_location_>=0&&shadows_enabled_location_>=0){
         glGenTextures(1,&shadow_depth_texture_);
         glBindTexture(GL_TEXTURE_2D,shadow_depth_texture_);
-        glTexImage2D(GL_TEXTURE_2D,0,GL_DEPTH_COMPONENT24,shadow_size,shadow_size,0,
+        glTexImage2D(GL_TEXTURE_2D,0,GL_DEPTH_COMPONENT24,kShadowMapSize,kShadowMapSize,0,
             GL_DEPTH_COMPONENT,GL_UNSIGNED_INT,nullptr);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
@@ -565,7 +565,7 @@ bool GlesRenderer::initialize(){
             shadow_depth_texture_=0;
         }else{
             __android_log_print(ANDROID_LOG_INFO,"GlobalEngine",
-                "Directional shadow map ready: %dx%d",shadow_size,shadow_size);
+                "Directional shadow map ready: %dx%d",kShadowMapSize,kShadowMapSize);
         }
         glBindFramebuffer(GL_FRAMEBUFFER,0);
     }else{
@@ -847,10 +847,10 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
         shadow_map_location_>=0&&shadows_enabled_location_>=0;
 
     // Directional depth pass. Chunks are uploaded lazily and share their LOD buffers
-    // with the color pass; only nearby sectors contribute to the 1024px shadow map.
+    // with the color pass; only nearby sectors contribute to the 1536px shadow map.
     if(shadows_active){
         glBindFramebuffer(GL_FRAMEBUFFER,shadow_framebuffer_);
-        glViewport(0,0,1024,1024);
+        glViewport(0,0,kShadowMapSize,kShadowMapSize);
         glEnable(GL_DEPTH_TEST);
         glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);
