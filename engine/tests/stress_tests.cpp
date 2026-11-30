@@ -12,9 +12,11 @@ struct Agent { float x,z,vx,vz; };
 std::size_t vertex_count(const global_engine::Box&box){
     using global_engine::GeometryShape;
     switch(box.shape){
-        case GeometryShape::Ellipsoid:return 240U;
-        case GeometryShape::Cylinder:return 96U;
-        case GeometryShape::SoftBox:return 144U;
+        case GeometryShape::Ellipsoid:return 960U;
+        case GeometryShape::Cylinder:return 192U;
+        case GeometryShape::SoftBox:return 576U;
+        case GeometryShape::TaperedTorso:return 720U;
+        case GeometryShape::TaperedLimb:return 720U;
         case GeometryShape::Box:return 36U;
     }
     return 36U;
@@ -82,8 +84,8 @@ int main(){
     assert(s.evicted_chunks>0);
     assert(peak_chunks==25);
     // Count the exact non-instanced vertex output of each primitive and both resident LODs.
-    // Each vertex stores three position floats plus four color floats.
-    const std::size_t estimated_gpu_bytes=peak_gpu_vertices*7U*sizeof(float);
+    // Each vertex stores position (3), normal (3) and albedo/alpha (4) floats.
+    const std::size_t estimated_gpu_bytes=peak_gpu_vertices*10U*sizeof(float);
     assert(estimated_gpu_bytes<32U*1024U*1024U);
     assert(world.building_count()<=100);
     for(const Agent&a:agents)assert(std::isfinite(a.x)&&std::isfinite(a.z));
