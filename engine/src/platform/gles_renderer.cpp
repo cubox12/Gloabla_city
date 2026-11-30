@@ -68,9 +68,9 @@ void append_lit_vertex(std::vector<float>&out,const Vec3&position,const Vec3&nor
     out.insert(out.end(),{position.x,position.y,position.z,n.x,n.y,n.z,
         color.r,color.g,color.b,color.a});
 }
-void append_ellipsoid(std::vector<float>&out,const Box&b){
-    constexpr int rings=10;
-    constexpr int segments=16;
+void append_ellipsoid(std::vector<float>&out,const Box&b,bool high_detail){
+    const int rings=high_detail?8:5;
+    const int segments=high_detail?12:8;
     const float pi=3.14159265358979323846f;
     auto sample=[&](float theta,float phi){
         const Vec3 n{std::sin(theta)*std::cos(phi),std::cos(theta),std::sin(theta)*std::sin(phi)};
@@ -98,8 +98,8 @@ void append_ellipsoid(std::vector<float>&out,const Box&b){
         }
     }
 }
-void append_cylinder(std::vector<float>&out,const Box&b){
-    constexpr int segments=16;
+void append_cylinder(std::vector<float>&out,const Box&b,bool high_detail){
+    const int segments=high_detail?12:8;
     const float pi=3.14159265358979323846f;
     auto point=[&](float angle,float y){
         const Vec3 local{std::cos(angle)*b.half_extent.x,y*b.half_extent.y,
@@ -223,23 +223,29 @@ void append_tapered_torso(std::vector<float>&out,const Box&b){
         }
     }
 }
-void append_soft_box(std::vector<float>&out,const Box&b){
+void append_soft_box(std::vector<float>&out,const Box&b,bool high_detail){
     const Vec3&h=b.half_extent;
     const float bevel=std::min(0.075f,std::min({h.x,h.y,h.z})*0.085f);
     const Vec3 inner{std::max(0.001f,h.x-bevel),std::max(0.001f,h.y-bevel),
         std::max(0.001f,h.z-bevel)};
-    // Four subdivisions per face keep bevel normals smooth on close building and car silhouettes.
-    const std::array<float,5> gx{{-1.0f,-0.5f,0.0f,0.5f,1.0f}};
-    const std::array<float,5> gy{{-1.0f,-0.5f,0.0f,0.5f,1.0f}};
-    const std::array<float,5> gz{{-1.0f,-0.5f,0.0f,0.5f,1.0f}};
+    // Close geometry uses three subdivisions; distant LOD uses two to keep vertex memory bounded.
+    const int subdivisions=high_detail?3:2;
+    auto grid_coordinate=[&](int index){
+        if(subdivisions==3){
+            static constexpr float values[4]={-1.0f,-0.33333334f,0.33333334f,1.0f};
+            return values[index];
+        }
+        static constexpr float values[3]={-1.0f,0.0f,1.0f};
+        return values[index];
+    };
     auto face_point=[&](int face,int row,int col){
         switch(face){
-            case 0:return Vec3{ h.x,gy[row]*h.y,gz[col]*h.z};
-            case 1:return Vec3{-h.x,gy[row]*h.y,-gz[col]*h.z};
-            case 2:return Vec3{gx[col]*h.x,h.y,gz[row]*h.z};
-            case 3:return Vec3{-gx[col]*h.x,-h.y,gz[row]*h.z};
-            case 4:return Vec3{gx[col]*h.x,gy[row]*h.y,h.z};
-            default:return Vec3{-gx[col]*h.x,gy[row]*h.y,-h.z};
+            case 0:return Vec3{ h.x,grid_coordinate(row)*h.y,grid_coordinate(col)*h.z};
+            case 1:return Vec3{-h.x,grid_coordinate(row)*h.y,-grid_coordinate(col)*h.z};
+            case 2:return Vec3{grid_coordinate(col)*h.x,h.y,grid_coordinate(row)*h.z};
+            case 3:return Vec3{-grid_coordinate(col)*h.x,-h.y,grid_coordinate(row)*h.z};
+            case 4:return Vec3{grid_coordinate(col)*h.x,grid_coordinate(row)*h.y,h.z};
+            default:return Vec3{-grid_coordinate(col)*h.x,grid_coordinate(row)*h.y,-h.z};
         }
     };
     auto rounded=[&](const Vec3&p,const Vec3&fallback){
@@ -254,7 +260,7 @@ void append_soft_box(std::vector<float>&out,const Box&b){
     };
     const std::array<Vec3,6> normals{{{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}}};
     for(int face=0;face<6;++face){
-        for(int row=0;row<4;++row)for(int col=0;col<4;++col){
+        for(int row=0;row<subdivisions;++row)for(int col=0;col<subdivisions;++col){
             const auto p00=rounded(face_point(face,row,col),normals[face]);
             const auto p10=rounded(face_point(face,row,col+1),normals[face]);
             const auto p11=rounded(face_point(face,row+1,col+1),normals[face]);
@@ -268,12 +274,12 @@ void append_soft_box(std::vector<float>&out,const Box&b){
         }
     }
 }
-void append_box(std::vector<float>&out,const Box&b){
+void append_box(std::vector<float>&out,const Box&b,bool high_detail=true){
     if(b.shape==GeometryShape::TaperedLimb){append_tapered_limb(out,b);return;}
     if(b.shape==GeometryShape::TaperedTorso){append_tapered_torso(out,b);return;}
-    if(b.shape==GeometryShape::Ellipsoid){append_ellipsoid(out,b);return;}
-    if(b.shape==GeometryShape::Cylinder){append_cylinder(out,b);return;}
-    if(b.shape==GeometryShape::SoftBox){append_soft_box(out,b);return;}
+    if(b.shape==GeometryShape::Ellipsoid){append_ellipsoid(out,b,high_detail);return;}
+    if(b.shape==GeometryShape::Cylinder){append_cylinder(out,b,high_detail);return;}
+    if(b.shape==GeometryShape::SoftBox){append_soft_box(out,b,high_detail);return;}
     const Vec3&c=b.center;const Vec3&h=b.half_extent;
     const std::array<Vec3,8>p={{{c.x-h.x,c.y-h.y,c.z-h.z},{c.x+h.x,c.y-h.y,c.z-h.z},{c.x+h.x,c.y+h.y,c.z-h.z},{c.x-h.x,c.y+h.y,c.z-h.z},{c.x-h.x,c.y-h.y,c.z+h.z},{c.x+h.x,c.y-h.y,c.z+h.z},{c.x+h.x,c.y+h.y,c.z+h.z},{c.x-h.x,c.y+h.y,c.z+h.z}}};
     constexpr int f[6][6]={{0,1,2,0,2,3},{5,4,7,5,7,6},{4,0,3,4,3,7},{1,5,6,1,6,2},{3,2,6,3,6,7},{4,5,1,4,1,0}};
@@ -287,11 +293,11 @@ void append_box(std::vector<float>&out,const Box&b){
             append_lit_vertex(out,p[f[face][j]],normal,b.color);
     }
 }
-std::size_t geometry_vertex_count(const Box&box){
+std::size_t geometry_vertex_count(const Box&box,bool high_detail=true){
     switch(box.shape){
-        case GeometryShape::Ellipsoid:return 960U;
-        case GeometryShape::Cylinder:return 192U;
-        case GeometryShape::SoftBox:return 576U;
+        case GeometryShape::Ellipsoid:return high_detail?576U:240U;
+        case GeometryShape::Cylinder:return high_detail?144U:96U;
+        case GeometryShape::SoftBox:return high_detail?324U:144U;
         case GeometryShape::TaperedTorso:return 720U;
         case GeometryShape::TaperedLimb:return 720U;
         case GeometryShape::Box:return 36U;
@@ -551,9 +557,9 @@ void GlesRenderer::upload_chunk(const WorldChunk&src,GpuChunk&dst,bool high_deta
     GLsizei&count=high_detail?dst.high_count:dst.low_count;
     std::vector<float>vertices;
     std::size_t required_vertices=0;
-    for(const Box&box:boxes)required_vertices+=geometry_vertex_count(box);
+    for(const Box&box:boxes)required_vertices+=geometry_vertex_count(box,high_detail);
     vertices.reserve(required_vertices*10U);
-    for(const Box&b:boxes)append_box(vertices,b);
+    for(const Box&b:boxes)append_box(vertices,b,high_detail);
     if(!buffer)glGenBuffers(1,&buffer);
     if(!buffer){count=0;return;}
     glBindBuffer(GL_ARRAY_BUFFER,buffer);
