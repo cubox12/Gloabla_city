@@ -16,7 +16,7 @@ constexpr float kAcceleration=22.0f;
 constexpr int kChunkRadius=2;
 constexpr int kChunksPerAxis=64;
 constexpr float kMissionCompleteRadius=4.25f;
-constexpr std::size_t kDynamicBoxCount=256;
+constexpr std::size_t kDynamicBoxCount=352;
 float clamp_input(float v) noexcept { return std::max(-1.0f,std::min(1.0f,v)); }
 bool overlap(float a0,float a1,float b0,float b1) noexcept { return a0<b1&&a1>b0; }
 std::uint32_t hash_cell(int x,int z,int salt) noexcept {
@@ -429,6 +429,7 @@ void CityWorld::reset(){
     streaming_stats_.active_radius=kChunkRadius;
     sync_chunks();
     initialize_ambient_npcs();
+    initialize_traffic_vehicles();
 }
 void CityWorld::sync_chunks(){
     const int pcx=static_cast<int>(std::floor(player_position_.x/kChunkSize));
@@ -534,6 +535,95 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
         npc.walking=step>0.0f;
     }
 }
+void CityWorld::initialize_traffic_vehicles() noexcept {
+    const float road_x=std::round(player_position_.x/32.0f)*32.0f;
+    const float road_z=std::round(player_position_.z/32.0f)*32.0f;
+    auto set_route=[&](std::size_t index,const Vec3&position,const Vec3&start,
+                       const Vec3&end,float speed,int direction,bool along_z,Color color){
+        TrafficVehicle& vehicle=traffic_vehicles_[index];
+        vehicle.position=position;vehicle.route_start=start;vehicle.route_end=end;
+        vehicle.cruise_speed=speed;vehicle.current_speed=speed*0.78f;
+        vehicle.direction=direction;vehicle.along_z=along_z;
+        vehicle.color=color;vehicle.pause_timer=0.0f;vehicle.braking=false;
+        const Vec3 target=direction>0?end:start;
+        const Vec3 delta=target-position;
+        const float length=std::sqrt(delta.x*delta.x+delta.z*delta.z);
+        vehicle.forward=length>1.0e-4f?
+            Vec3{delta.x/length,0.0f,delta.z/length}:Vec3{0,0,1};
+    };
+    // Three compact cars circulate on separate lanes, outside the player's starting point.
+    set_route(0,{road_x-2.35f,0,road_z-36.0f},
+        {road_x-2.35f,0,road_z-50.0f},{road_x-2.35f,0,road_z+50.0f},
+        4.25f,1,true,{0.68f,0.17f,0.12f,1});
+    set_route(1,{road_x+2.35f,0,road_z+36.0f},
+        {road_x+2.35f,0,road_z-50.0f},{road_x+2.35f,0,road_z+50.0f},
+        3.65f,-1,true,{0.13f,0.31f,0.48f,1});
+    set_route(2,{road_x+36.0f,0,road_z-2.35f},
+        {road_x-50.0f,0,road_z-2.35f},{road_x+50.0f,0,road_z-2.35f},
+        3.95f,-1,false,{0.66f,0.52f,0.16f,1});
+    traffic_anchor_position_=player_position_;
+}
+void CityWorld::update_traffic_vehicles(float dt) noexcept {
+    for(std::size_t i=0;i<traffic_vehicles_.size();++i){
+        TrafficVehicle& vehicle=traffic_vehicles_[i];
+        const Vec3 target=vehicle.direction>0?vehicle.route_end:vehicle.route_start;
+        const float tx=target.x-vehicle.position.x,tz=target.z-vehicle.position.z;
+        const float route_distance=std::sqrt(tx*tx+tz*tz);
+        if(route_distance<0.38f){
+            vehicle.position=target;
+            vehicle.direction=-vehicle.direction;
+            vehicle.pause_timer=0.45f;
+            vehicle.current_speed=0.0f;
+        }
+        const Vec3 next_target=vehicle.direction>0?vehicle.route_end:vehicle.route_start;
+        const float nx=next_target.x-vehicle.position.x,nz=next_target.z-vehicle.position.z;
+        const float distance=std::sqrt(nx*nx+nz*nz);
+        if(distance>1.0e-4f)
+            vehicle.forward={nx/distance,0.0f,nz/distance};
+        bool should_brake=false;
+        const float px=player_position_.x-vehicle.position.x;
+        const float pz=player_position_.z-vehicle.position.z;
+        const float player_distance_squared=px*px+pz*pz;
+        const float player_ahead=px*vehicle.forward.x+pz*vehicle.forward.z;
+        if(player_distance_squared<12.0f*12.0f&&player_ahead>0.0f)
+            should_brake=true;
+        for(const AmbientNpc& npc:ambient_npcs_){
+            const float dx=npc.position.x-vehicle.position.x;
+            const float dz=npc.position.z-vehicle.position.z;
+            const float distance_squared=dx*dx+dz*dz;
+            const float ahead=dx*vehicle.forward.x+dz*vehicle.forward.z;
+            if(distance_squared<5.0f*5.0f&&ahead>0.0f){
+                should_brake=true;
+                break;
+            }
+        }
+        for(std::size_t other=0;other<traffic_vehicles_.size();++other){
+            if(other==i)continue;
+            const TrafficVehicle& lead=traffic_vehicles_[other];
+            const float dx=lead.position.x-vehicle.position.x;
+            const float dz=lead.position.z-vehicle.position.z;
+            const float ahead=dx*vehicle.forward.x+dz*vehicle.forward.z;
+            if(dx*dx+dz*dz<7.0f*7.0f&&ahead>0.0f){
+                should_brake=true;
+                break;
+            }
+        }
+        vehicle.braking=should_brake;
+        if(vehicle.pause_timer>0.0f){
+            vehicle.pause_timer=std::max(0.0f,vehicle.pause_timer-dt);
+            vehicle.current_speed=std::max(0.0f,vehicle.current_speed-4.5f*dt);
+            continue;
+        }
+        const float desired_speed=vehicle.braking?0.0f:vehicle.cruise_speed;
+        const float acceleration=vehicle.braking?4.8f:2.4f;
+        const float change=acceleration*dt;
+        vehicle.current_speed+=std::max(-change,std::min(change,desired_speed-vehicle.current_speed));
+        if(vehicle.current_speed<0.035f)vehicle.current_speed=0.0f;
+        const float step=std::min(vehicle.current_speed*dt,distance);
+        vehicle.position.x+=vehicle.forward.x*step;
+        vehicle.position.z+=vehicle.forward.z*step;
+    }
+}
 const char* CityWorld::story_caption() const noexcept {
     switch(story_beat_){
         case 1:return "RADIO: NO ABRAS EL PAQUETE.";
@@ -573,6 +663,11 @@ void CityWorld::update(float delta,const InputState&input){
     if(anchor_dx*anchor_dx+anchor_dz*anchor_dz>70.0f*70.0f)
         initialize_ambient_npcs();
     update_ambient_npcs(dt);
+    const float traffic_anchor_dx=player_position_.x-traffic_anchor_position_.x;
+    const float traffic_anchor_dz=player_position_.z-traffic_anchor_position_.z;
+    if(traffic_anchor_dx*traffic_anchor_dx+traffic_anchor_dz*traffic_anchor_dz>90.0f*90.0f)
+        initialize_traffic_vehicles();
+    update_traffic_vehicles(dt);
     const float player_speed=std::sqrt(player_velocity_.x*player_velocity_.x+
         player_velocity_.z*player_velocity_.z);
     if(player_speed>0.10f){
@@ -648,6 +743,57 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         append_humanoid(out,npc.position,shirt,pants,npc.facing,
             npc.animation_phase,intensity,true,npc_skin[i],npc_hair[i]);
     }
+
+    // Traffic uses compact, axis-aligned mesh parts and one shared silhouette.
+    auto draw_traffic_car=[&](const TrafficVehicle& vehicle){
+        const Vec3 forward=vehicle.forward;
+        const Vec3 right{forward.z,0.0f,-forward.x};
+        const bool along_x=std::abs(forward.x)>0.5f;
+        const float yaw=std::atan2(-forward.z,forward.x);
+        contact_shadow(vehicle.position,along_x?2.25f:0.98f,along_x?0.98f:2.25f,0.24f);
+        auto part=[&](float longitudinal,float y,float lateral,float half_length,
+                      float half_height,float half_width,const Color&color,
+                      GeometryShape shape=GeometryShape::Box){
+            Box box;
+            box.center=vehicle.position+forward*longitudinal+Vec3{0,y,0}+right*lateral;
+            box.half_extent=along_x?Vec3{half_length,half_height,half_width}:
+                Vec3{half_width,half_height,half_length};
+            box.color=color;box.shape=shape;
+            if(shape==GeometryShape::Cylinder){box.yaw=yaw;box.pitch=1.5707963f;}
+            out.push_back(box);
+        };
+        const Color rubber{0.035f,0.040f,0.046f,1};
+        const Color glass{0.09f,0.22f,0.29f,1};
+        const Color bumper{0.10f,0.12f,0.14f,1};
+        const Color headlight{0.95f,0.86f,0.63f,1};
+        const Color taillight{0.72f,0.07f,0.045f,1};
+        const Color hub{0.43f,0.48f,0.50f,1};
+        Box body;
+        body.center=vehicle.position+Vec3{0,0.72f,0};
+        body.half_extent=along_x?Vec3{2.05f,0.48f,0.91f}:Vec3{0.91f,0.48f,2.05f};
+        body.color=vehicle.color;body.shape=GeometryShape::SoftBox;out.push_back(body);
+        Box cabin;
+        cabin.center=vehicle.position-forward*0.22f+Vec3{0,1.29f,0};
+        cabin.half_extent=along_x?Vec3{1.12f,0.31f,0.76f}:Vec3{0.76f,0.31f,1.12f};
+        cabin.color=vehicle.color;cabin.shape=GeometryShape::SoftBox;out.push_back(cabin);
+        part(0.82f,1.34f,0,0.055f,0.22f,0.64f,glass);
+        part(-1.10f,1.34f,0,0.055f,0.22f,0.64f,glass);
+        for(float side:{-1.0f,1.0f}){
+            part(-0.10f,1.34f,side*0.80f,0.61f,0.18f,0.045f,glass);
+            part(0.17f,1.03f,side*0.94f,0.17f,0.035f,0.035f,
+                {0.78f,0.80f,0.77f,1});
+            part(2.00f,0.81f,side*0.58f,0.075f,0.12f,0.16f,headlight);
+            part(-2.00f,0.82f,side*0.58f,0.075f,0.13f,0.15f,taillight);
+        }
+        part(2.02f,0.73f,0,0.055f,0.18f,0.43f,{0.028f,0.045f,0.055f,1});
+        part(2.02f,0.45f,0,0.13f,0.12f,0.82f,bumper);
+        part(-2.02f,0.45f,0,0.13f,0.12f,0.82f,bumper);
+        for(float longitudinal:{-1.30f,1.30f})for(float side:{-1.0f,1.0f}){
+            part(longitudinal,0.38f,side*0.91f,0.32f,0.16f,0.32f,rubber,GeometryShape::Cylinder);
+            part(longitudinal,0.38f,side*1.075f,0.17f,0.055f,0.17f,hub,GeometryShape::Cylinder);
+        }
+    };
+    for(const TrafficVehicle& vehicle:traffic_vehicles_)draw_traffic_car(vehicle);
 
     // Parked blue compact delivery car: body, cabin, front/rear glass and four tyres.
     const float cx=vehicle_position_.x,cz=vehicle_position_.z;
