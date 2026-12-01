@@ -396,6 +396,9 @@ bool GlesRenderer::initialize(){
         "#version 300 es\nprecision highp float;"
         "in vec4 vColor;in vec3 vNormal;in vec3 vWorldPosition;in vec3 vViewPosition;in vec4 vShadowPosition;"
         "in float vFogDepth;in float vViewHeight;uniform float uLightingEnabled;uniform vec3 uCameraPosition;"
+        "uniform vec3 uSunDirection;uniform vec3 uSunColor;uniform vec3 uAmbientColor;"
+        "uniform vec3 uFogColor;uniform vec3 uSkyZenith;uniform vec3 uSkyHorizon;"
+        "uniform vec4 uEnvironment;uniform float uFogDensity;"
         "uniform sampler2D uShadowMap;uniform float uShadowsEnabled;"
         "out vec4 outColor;"
         "float hash31(vec3 p){p=fract(p*0.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}"
@@ -433,37 +436,42 @@ bool GlesRenderer::initialize(){
         "vec3 surfaceGradient=(sign(det)*(dFdx(surfaceHeight)*r1+dFdy(surfaceHeight)*r2))/max(abs(det),0.00001);"
         "N=normalize(N-surfaceGradient*0.78);"
         "vec3 V=normalize(uCameraPosition-vWorldPosition);"
-        "vec3 L=normalize(vec3(-0.42,0.84,0.34));vec3 H=normalize(L+V);"
+        "vec3 L=normalize(uSunDirection);vec3 H=normalize(L+V);"
         "float diffuse=max(dot(N,L),0.0);float hemisphere=clamp(0.5+0.5*N.y,0.0,1.0);"
-        "float roughness=clamp(mix(0.91,0.24,glass)+wall*(plaster-0.5)*0.12+asphalt*(asphaltPatch-0.5)*0.08,0.16,0.98);"
+        "float roughness=clamp(mix(0.91,0.24,glass)+wall*(plaster-0.5)*0.12+asphalt*(asphaltPatch-0.5)*0.08-uEnvironment.z*asphalt*0.56,0.12,0.98);"
         "float specularPower=mix(6.0,84.0,1.0-roughness);"
         "float specular=pow(max(dot(N,H),0.0),specularPower)*(0.018+0.22*glass+0.018*asphalt);"
         "float shadow=1.0;"
         "if(uShadowsEnabled>0.5){vec3 sc=vShadowPosition.xyz/max(vShadowPosition.w,0.00001);sc=sc*0.5+0.5;"
         "if(sc.x>0.002&&sc.x<0.998&&sc.y>0.002&&sc.y<0.998&&sc.z>0.0&&sc.z<1.0){"
-        "vec2 texel=1.0/vec2(textureSize(uShadowMap,0));float bias=max(0.00075,0.0024*(1.0-diffuse));"
+        "vec2 texel=(1.0+uEnvironment.y*1.5+uEnvironment.w*1.2)/vec2(textureSize(uShadowMap,0));float bias=max(0.00055,0.0028*(1.0-diffuse));"
         "float litCenter=smoothstep(sc.z-bias-0.0008,sc.z-bias+0.0008,texture(uShadowMap,sc.xy).r);"
         "float litLeft=smoothstep(sc.z-bias-0.0008,sc.z-bias+0.0008,texture(uShadowMap,sc.xy-vec2(texel.x,0.0)).r);"
         "float litRight=smoothstep(sc.z-bias-0.0008,sc.z-bias+0.0008,texture(uShadowMap,sc.xy+vec2(texel.x,0.0)).r);"
         "float litUp=smoothstep(sc.z-bias-0.0008,sc.z-bias+0.0008,texture(uShadowMap,sc.xy+vec2(0.0,texel.y)).r);"
         "float litDown=smoothstep(sc.z-bias-0.0008,sc.z-bias+0.0008,texture(uShadowMap,sc.xy-vec2(0.0,texel.y)).r);"
         "shadow=litCenter*0.40+(litLeft+litRight+litUp+litDown)*0.15;}}"
-        "vec3 ambient=mix(vec3(0.20,0.22,0.25),vec3(0.35,0.40,0.45),hemisphere);"
-        "vec3 lit=albedo*(ambient+vec3(0.78)*diffuse*mix(0.38,1.0,shadow))+vec3(specular*mix(0.50,1.0,shadow));"
+        "vec3 ambient=uAmbientColor*mix(0.72,1.0,hemisphere);"
+        "float wetSpec=asphalt*uEnvironment.z*0.34;"
+        "vec3 lit=albedo*(ambient+uSunColor*diffuse*mix(0.38,1.0,shadow))+vec3(specular+wetSpec*pow(max(dot(N,H),0.0),28.0))*mix(0.50,1.0,shadow);"
         "float fresnel=pow(1.0-max(dot(N,V),0.0),5.0)*glass;"
         "lit+=vec3(0.018,0.040,0.060)*fresnel;"
         "float warmSurface=smoothstep(0.10,0.28,albedo.r-albedo.b)*smoothstep(0.08,0.24,albedo.g-albedo.b);"
+        "float night=1.0-uEnvironment.x;"
+        "float litWindow=glass*night*(0.28+0.72*step(0.38,hash31(floor(vWorldPosition*vec3(0.38,0.75,0.38)))));"
+        "float warmLamp=smoothstep(0.62,0.84,albedo.r)*smoothstep(0.50,0.78,albedo.g)*(1.0-smoothstep(0.68,0.88,albedo.b));"
+        "lit+=vec3(1.0,0.58,0.28)*litWindow*0.92;"
+        "lit+=vec3(1.0,0.72,0.42)*warmLamp*night*1.25;"
         "lit+=albedo*warmSurface*0.045;albedo=lit;}"
-        "float fog=smoothstep(158.0,278.0,vFogDepth);"
+        "float fog=1.0-exp(-vFogDepth*uFogDensity*(1.0+uEnvironment.y*0.55));"
         "vec3 grade=pow(max(albedo,vec3(0.0)),vec3(0.94));"
         "grade=(grade-vec3(0.5))*1.08+vec3(0.5);"
         "float elevation=clamp(0.52+vViewHeight/max(vFogDepth,1.0)*1.65,0.0,1.0);"
-        "vec3 horizon=vec3(0.78,0.84,0.87);vec3 zenith=vec3(0.27,0.49,0.70);"
-        "vec3 sky=mix(horizon,zenith,smoothstep(0.05,0.94,elevation));"
-        "float haze=mix(0.92,1.04,smoothstep(0.0,0.65,elevation));"
-        "sky*=haze;float finalLuminance=dot(grade,vec3(0.2126,0.7152,0.0722));"
+        "vec3 sky=mix(uSkyHorizon,uSkyZenith,smoothstep(0.05,0.94,elevation));"
+        "sky=mix(sky,uFogColor,uEnvironment.y*0.36+uEnvironment.w*0.12);"
+        "float finalLuminance=dot(grade,vec3(0.2126,0.7152,0.0722));"
         "grade=mix(vec3(finalLuminance),grade,1.06);"
-        "outColor=vec4(mix(grade,sky,fog),vColor.a); }\n";
+        "outColor=vec4(mix(grade,sky,clamp(fog,0.0,1.0)),vColor.a); }\n";
     glClearColor(0.55f,0.72f,0.82f,1.0f);
     gpu_chunks_.reserve(25);
     dynamic_boxes_.reserve(256);
@@ -501,6 +509,14 @@ bool GlesRenderer::initialize(){
     light_mvp_location_=glGetUniformLocation(program_,"uLightMVP");
     lighting_location_=glGetUniformLocation(program_,"uLightingEnabled");
     camera_position_location_=glGetUniformLocation(program_,"uCameraPosition");
+    sun_direction_location_=glGetUniformLocation(program_,"uSunDirection");
+    sun_color_location_=glGetUniformLocation(program_,"uSunColor");
+    ambient_color_location_=glGetUniformLocation(program_,"uAmbientColor");
+    fog_color_location_=glGetUniformLocation(program_,"uFogColor");
+    sky_zenith_location_=glGetUniformLocation(program_,"uSkyZenith");
+    sky_horizon_location_=glGetUniformLocation(program_,"uSkyHorizon");
+    environment_location_=glGetUniformLocation(program_,"uEnvironment");
+    fog_density_location_=glGetUniformLocation(program_,"uFogDensity");
     shadow_map_location_=glGetUniformLocation(program_,"uShadowMap");
     shadows_enabled_location_=glGetUniformLocation(program_,"uShadowsEnabled");
 
