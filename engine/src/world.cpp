@@ -520,8 +520,8 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
     for(int bx=0;bx<2;++bx)for(int bz=0;bz<2;++bz){
         const int gx=cx*2+bx,gz=cz*2+bz;
         const std::uint32_t seed=hash_cell(gx,gz,17);
-        const float lot_jitter_x=(unit_random(seed^0x88U)-0.5f)*2.8f;
-        const float lot_jitter_z=(unit_random(seed^0x55U)-0.5f)*2.8f;
+        const float lot_jitter_x=(unit_random(seed^0x88U)-0.5f)*6.4f;
+        const float lot_jitter_z=(unit_random(seed^0x55U)-0.5f)*6.4f;
         const float x=ox+16.0f+static_cast<float>(bx)*32.0f+lot_jitter_x;
         const float z=oz+16.0f+static_cast<float>(bz)*32.0f+lot_jitter_z;
         const std::uint32_t lot_variant=hash_cell(gx,gz,0x51);
@@ -733,18 +733,24 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
         }
         const float width_roll=unit_random(seed^0x71U);
         const float depth_roll=unit_random(seed^0x39U);
-        const float w=(district==1?7.0f:5.9f)+width_roll*(district==1?1.4f:1.6f);
-        const float d=(district==1?7.1f:5.8f)+depth_roll*(district==1?1.3f:1.7f);
+        float w=(district==1?6.6f:5.6f)+width_roll*(district==1?2.0f:2.3f);
+        float d=(district==1?6.8f:5.5f)+depth_roll*(district==1?1.9f:2.4f);
+        const unsigned massing=(seed>>17U)&3U;
+        if(massing==0U){w*=0.78f;d*=1.10f;}
+        else if(massing==1U){w*=1.12f;d*=0.82f;}
+        else if(massing==2U){w*=0.91f;d*=1.12f;}
         const float height_roll=unit_random(seed^0x9abcU);
         float h=10.0f+height_roll*18.0f;
         switch(district){
-            case 0:h=21.0f+height_roll*27.0f;break;
-            case 1:h=7.5f+height_roll*10.5f;break;
-            case 2:h=7.0f+height_roll*12.0f;break;
-            case 3:h=9.0f+height_roll*15.0f;break;
-            case 4:h=12.0f+height_roll*17.0f;break;
+            case 0:h=18.0f+height_roll*30.0f;break;
+            case 1:h=6.5f+height_roll*12.5f;break;
+            case 2:h=6.5f+height_roll*13.5f;break;
+            case 3:h=7.5f+height_roll*17.0f;break;
+            case 4:h=10.0f+height_roll*20.0f;break;
             default:break;
         }
+        const int floor_count=std::max(2,static_cast<int>(std::round(h/3.05f)));
+        h=static_cast<float>(floor_count)*3.05f;
         const unsigned style=(seed^(static_cast<unsigned>(district)*0x35U))&3U;
         const Color facade=facades[district][seed%5U];
         const Color base_color{facade.r*0.88f,facade.g*0.88f,facade.b*0.88f,1};
@@ -828,6 +834,35 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
         add({{upper_x,h+0.47f,upper_z+upper_d},{upper_w,0.18f,0.065f},parapet_color,false},true);
         add({{upper_x-upper_w,h+0.47f,upper_z},{0.065f,0.18f,upper_d},parapet_color,false},true);
         add({{upper_x+upper_w,h+0.47f,upper_z},{0.065f,0.18f,upper_d},parapet_color,false},true);
+        if(massing==0U){
+            Box water_tank{{upper_x+upper_w*0.42f,h+0.95f,upper_z-upper_d*0.36f},
+                {0.68f,0.72f,0.68f},{0.44f,0.49f,0.49f,1},false};
+            water_tank.shape=GeometryShape::Cylinder;add(water_tank,true);
+            add({{water_tank.center.x,h+1.72f,water_tank.center.z},{0.72f,0.06f,0.72f},
+                {0.27f,0.31f,0.32f,1},false},true);
+        }else if(massing==1U){
+            for(float side:{-1.0f,1.0f}){
+                Box hvac{{upper_x+side*upper_w*0.48f,h+0.68f,upper_z+upper_d*0.34f},
+                    {0.72f,0.40f,0.62f},{0.42f,0.46f,0.46f,1},false};
+                hvac.shape=GeometryShape::SoftBox;add(hvac,true);
+            }
+        }else if(massing==2U){
+            for(int panel=0;panel<3;++panel){
+                Box solar{{upper_x-1.2f+static_cast<float>(panel)*1.2f,h+0.35f,upper_z+upper_d*0.30f},
+                    {0.50f,0.045f,0.82f},{0.075f,0.15f,0.20f,1},false};
+                solar.shape=GeometryShape::SoftBox;solar.pitch=-0.12f;add(solar,true);
+            }
+            Box satellite{{upper_x-upper_w*0.45f,h+0.80f,upper_z-upper_d*0.35f},
+                {0.60f,0.12f,0.60f},{0.70f,0.72f,0.70f,1},false};
+            satellite.shape=GeometryShape::Ellipsoid;add(satellite,true);
+        }else{
+            Box antenna{{upper_x+upper_w*0.35f,h+0.88f,upper_z-upper_d*0.36f},
+                {0.055f,0.82f,0.055f},{0.29f,0.32f,0.34f,1},false};
+            antenna.shape=GeometryShape::Cylinder;add(antenna,true);
+            Box dish{{antenna.center.x,h+1.62f,antenna.center.z+0.22f},
+                {0.36f,0.07f,0.36f},{0.70f,0.72f,0.70f,1},false};
+            dish.shape=GeometryShape::Ellipsoid;add(dish,true);
+        }
 
         // Clean corner lines and a restrained floor belt break up the large facade planes.
         for(float sx:{-1.0f,1.0f})for(float sz:{-1.0f,1.0f})
