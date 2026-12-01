@@ -1,0 +1,17 @@
+#pragma once
+#include <cstdint>
+
+namespace global_engine {
+enum class AnimationClip : std::uint8_t { Idle, Walk, Run, Sit, Work, Shop, Sleep };
+struct HumanoidPose {
+    float body_bob{0.0f};
+    float left_hip_swing{0.0f}, right_hip_swing{0.0f};
+    float left_foot_lift{0.0f}, right_foot_lift{0.0f};
+    float left_arm_swing{0.0f}, right_arm_swing{0.0f};
+    float left_knee_bend{0.0f}, right_knee_bend{0.0f};
+    float torso_lean{0.0f};
+};
+// Shared low-cost pose driver. Renderers may skin a mesh from these joint channels;
+// the current GLES renderer consumes them to articulate procedural limb segments.
+HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensity) noexcept;
+} // namespace global_engine
