@@ -204,13 +204,13 @@ int main(){
     assert(world.mission_stage()==global_engine::MissionStage::DeliverPackage);
     assert(world.story_beat()==2);
     assert(!world.mission_completed());
-    assert(world.mission_target().x==166.5f&&world.mission_target().z==-48.0f);
+    assert(world.mission_target().x==176.0f&&world.mission_target().z==-59.0f);
     std::vector<global_engine::Box> carrying;
     world.gather_dynamic_draw_boxes(carrying);
     assert(carrying.size()==343);
     for(int i=0;i<5000&&!world.mission_completed();++i){
         const auto&p=world.player_position();
-        if(p.z>-48.0f+1.0f)world.update(1.0f/60.0f,{0.0f,-1.0f});
+        if(p.z>-59.0f+1.0f)world.update(1.0f/60.0f,{0.0f,-1.0f});
         else world.update(1.0f/60.0f,{1.0f,0.0f});
     }
     assert(world.mission_completed());
