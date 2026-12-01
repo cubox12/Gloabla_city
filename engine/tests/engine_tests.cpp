@@ -48,6 +48,12 @@ int main(){
     assert(world.building_count()==100);
     for(const WorldChunk& chunk:world.active_chunks())assert(chunk.district_style==0);
     assert(world.static_box_count()>1000);
+    bool downtown_landmark=false;
+    for(const WorldChunk& chunk:world.active_chunks())if(chunk.x==0&&chunk.z==0)
+        for(const Box& box:chunk.high_detail_boxes)
+            downtown_landmark=downtown_landmark||(std::abs(box.color.r-0.12f)<1.0e-5f&&
+                std::abs(box.color.g-0.55f)<1.0e-5f&&std::abs(box.color.b-0.76f)<1.0e-5f);
+    assert(downtown_landmark);
     assert(world.story_beat()==0);
     assert(std::string(world.story_caption()).find("NICO:")==0);
     assert(std::string(world.mission_instruction()).find("AUTO AZUL:")==0);
