@@ -1268,18 +1268,29 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
                 if(pd<peer_distance_squared){peer_distance_squared=pd;peer_index=other;}
             }
         }
-        bool traffic_near=false;
+        bool traffic_near=false,parked_vehicle_near=false,mission_object_near=false;
         if(!npc.inside_building){
             for(const TrafficVehicle&vehicle:traffic_vehicles_){
                 const float vx=vehicle.position.x-npc.position.x;
                 const float vz=vehicle.position.z-npc.position.z;
                 if(vx*vx+vz*vz<5.8f*5.8f){traffic_near=true;break;}
             }
+            const float car_dx=vehicle_position_.x-npc.position.x;
+            const float car_dz=vehicle_position_.z-npc.position.z;
+            parked_vehicle_near=car_dx*car_dx+car_dz*car_dz<6.0f*6.0f;
+            if(mission_stage_!=MissionStage::FindVehicle&&
+               mission_stage_!=MissionStage::Completed){
+                const float object_dx=mission_target_.x-npc.position.x;
+                const float object_dz=mission_target_.z-npc.position.z;
+                mission_object_near=object_dx*object_dx+object_dz*object_dz<6.0f*6.0f;
+            }
         }
         if(seek_shelter)next_focus=NpcFocus::Weather;
         else if(!npc.inside_building&&distance_squared<8.0f*8.0f)
             next_focus=NpcFocus::Player;
         else if(peer_index<ambient_npcs_.size())next_focus=NpcFocus::Peer;
+        else if(mission_object_near)next_focus=NpcFocus::MissionObject;
+        else if(parked_vehicle_near)next_focus=NpcFocus::Vehicle;
         else if(traffic_near)next_focus=NpcFocus::Traffic;
         else if(npc.inside_building){
             next_focus=npc.current_interior.kind==InteriorKind::Home?NpcFocus::Home:
