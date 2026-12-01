@@ -170,7 +170,7 @@ int main(){
         if(part.shape==GeometryShape::Ellipsoid&&part.center.y==0.045f&&
            part.half_extent.y==0.022f&&part.color.r<0.03f)++contact_shadows;
     }
-    assert(contact_shadows==7);
+    assert(contact_shadows==10);
     std::size_t tapered_heads=0,tapered_torsos=0,tapered_limbs=0;
     for(const Box&part:dynamic){
         if(part.shape==GeometryShape::TaperedHead)++tapered_heads;
