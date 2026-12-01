@@ -41,7 +41,9 @@ int district_for_chunk(int cx,int cz) noexcept {
 void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants,
                       const Vec3& forward,float phase,float intensity,bool detailed_face=false,
                       Color skin={0.72f,0.52f,0.39f,1.0f},
-                      Color hair={0.075f,0.065f,0.055f,1.0f},int outfit_style=0) {
+                      Color hair={0.075f,0.065f,0.055f,1.0f},int outfit_style=0,
+                      float body_height=1.0f,float body_width=1.0f) {
+    const std::size_t first_part=out.size();
     const Color shoes{0.055f,0.062f,0.072f,1.0f};
     const float amount=std::max(0.0f,std::min(1.0f,intensity));
     const float forward_length=std::sqrt(forward.x*forward.x+forward.z*forward.z);
@@ -223,6 +225,16 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
     const float foot_yaw=std::atan2(f.x,f.z);
     ellipsoid(left_ankle+f*0.055f+Vec3{0,-0.065f,0},{0.135f,0.072f,0.205f},shoes,foot_yaw);
     ellipsoid(right_ankle+f*0.055f+Vec3{0,-0.065f,0},{0.135f,0.072f,0.205f},shoes,foot_yaw);
+    // Keep a common rig-like procedural layout but vary each person's proportions.
+    for(std::size_t i=first_part;i<out.size();++i){
+        Box&part=out[i];
+        part.center.x=p.x+(part.center.x-p.x)*body_width;
+        part.center.y=p.y+(part.center.y-p.y)*body_height;
+        part.center.z=p.z+(part.center.z-p.z)*body_width;
+        part.half_extent.x*=body_width;
+        part.half_extent.y*=body_height;
+        part.half_extent.z*=body_width;
+    }
 }
 } // namespace
 
@@ -1282,6 +1294,8 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
     const std::array<Color,5> npc_pants{{
         {0.14f,0.16f,0.18f,1},{0.26f,0.24f,0.20f,1},{0.20f,0.23f,0.25f,1},
         {0.32f,0.27f,0.22f,1},{0.16f,0.16f,0.17f,1}}};
+    const std::array<float,5> npc_height{{1.00f,0.94f,1.08f,0.97f,1.02f}};
+    const std::array<float,5> npc_width{{0.92f,1.05f,1.10f,0.95f,0.98f}};
     for(std::size_t i=0;i<ambient_npcs_.size();++i){
         const AmbientNpc& npc=ambient_npcs_[i];
         const Color shirt=npc_shirts[i];
@@ -1290,7 +1304,7 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         const float intensity=npc.watching?0.14f:(npc.walking?0.82f:0.05f);
         append_humanoid(out,npc.position,shirt,pants,npc.facing,
             npc.animation_phase,intensity,true,npc_skin[i],npc_hair[i],
-            static_cast<int>((i+1U)%5U));
+            static_cast<int>((i+1U)%5U),npc_height[i],npc_width[i]);
         if(environment_.rain_intensity>0.42f&&npc.sheltering){
             const Vec3 umbrella{npc.position.x,npc.position.y+2.28f,npc.position.z};
             Box canopy{umbrella,{0.72f,0.12f,0.72f},{0.12f,0.20f,0.27f,1},false};
@@ -1338,7 +1352,7 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         contact_shadow(mara,0.43f,0.34f,0.30f);
         append_humanoid(out,mara,{0.46f,0.15f,0.19f,1},{0.13f,0.15f,0.18f,1},
             facing,npc_elapsed_*0.8f,0.04f,true,{0.64f,0.43f,0.32f,1},
-            {0.045f,0.034f,0.028f,1},5);
+            {0.045f,0.034f,0.028f,1},5,1.0f,0.94f);
     }else if(mission_stage_==MissionStage::RecoverEvidence){
         const Vec3 guard{mission_target_.x-5.2f,0.0f,mission_target_.z};
         const float guard_dx=player_position_.x-guard.x;
@@ -1350,7 +1364,7 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
             contact_shadow(guard,0.43f,0.34f,0.30f);
             append_humanoid(out,guard,{0.10f,0.29f,0.34f,1},{0.12f,0.15f,0.17f,1},
                 guard_facing,npc_elapsed_*0.55f,0.04f,true,{0.50f,0.35f,0.26f,1},
-                {0.035f,0.030f,0.025f,1},3);
+                {0.035f,0.030f,0.025f,1},3,1.04f,1.10f);
         }
         const Vec3 case_pos=mission_target_+Vec3{1.35f,0.30f,0.45f};
         Box case_body{case_pos,{0.56f,0.30f,0.36f},{0.055f,0.075f,0.085f,1},false};
