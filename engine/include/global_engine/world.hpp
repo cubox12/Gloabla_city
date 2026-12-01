@@ -28,7 +28,7 @@ enum class MissionState : std::uint8_t { InProgress, Completed };
 enum class WeatherKind : std::uint8_t { Clear, Cloudy, Rain, Storm, Fog };
 enum class NpcActivity : std::uint8_t { Commuting, Working, Resting, Socializing, Sheltering, Shopping };
 enum class InteriorKind : std::uint8_t { Home, Shop, Workplace };
-enum class NpcFocus : std::uint8_t { None, Player, Home, Work, Shop, Weather, Traffic, Peer, Count };
+enum class NpcFocus : std::uint8_t { None, Player, Home, Work, Shop, Weather, Traffic, Vehicle, MissionObject, Peer, Count };
 
 struct BuildingInterior {
     Vec3 center{};
