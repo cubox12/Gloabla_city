@@ -2,11 +2,11 @@
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
     <application
         android:allowBackup="false"
-        android:hasCode="false"
+        android:hasCode="true"
         android:label="GLOBAL CITY-BETA"
         android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen">
         <activity
-            android:name="android.app.NativeActivity"
+            android:name="com.globalcity.engine.GlobalCityActivity"
             android:configChanges="orientation|keyboardHidden|screenSize"
             android:exported="true"
             android:screenOrientation="landscape">
