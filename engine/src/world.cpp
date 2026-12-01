@@ -591,6 +591,146 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
                 oz+16.0f+static_cast<float>(bz)*32.0f);
             continue;
         }
+        const unsigned lot_roll=static_cast<unsigned>(lot_variant%100U);
+        const bool pocket_park=(district==2||district==3||district==5)&&lot_roll<10U;
+        if(pocket_park){
+            add({{x,0.055f,z},{6.0f,0.055f,6.0f},{0.22f,0.34f,0.20f,1},false},true);
+            add({{x,0.075f,z},{0.72f,0.025f,5.6f},{0.69f,0.63f,0.48f,1},false},true);
+            add({{x,0.078f,z},{5.6f,0.025f,0.72f},{0.69f,0.63f,0.48f,1},false},true);
+            Box planter_a{{x-3.5f,0.22f,z-3.5f},{1.15f,0.20f,1.05f},{0.39f,0.26f,0.16f,1},false};
+            planter_a.shape=GeometryShape::SoftBox;add(planter_a,true);
+            Box planter_b{{x+3.5f,0.22f,z+3.5f},{1.15f,0.20f,1.05f},{0.39f,0.26f,0.16f,1},false};
+            planter_b.shape=GeometryShape::SoftBox;add(planter_b,true);
+            for(int tree=0;tree<3;++tree){
+                const float tx=x+(tree-1)*3.15f;
+                const float tz=z+(tree==1?3.8f:-3.8f);
+                Box trunk{{tx,1.05f,tz},{0.12f,1.05f,0.12f},bark,false};
+                trunk.shape=GeometryShape::Cylinder;add(trunk,true);
+                Box crown{{tx,2.62f,tz},{0.83f,0.88f,0.81f},
+                    tree==1?leaf_b:leaf_a,false};
+                crown.shape=GeometryShape::Foliage;add(crown,true);
+                Box crown_side{{tx+0.42f,2.42f,tz+0.20f},{0.49f,0.57f,0.50f},leaf_b,false};
+                crown_side.shape=GeometryShape::Foliage;add(crown_side,true);
+            }
+            add({{x-3.7f,0.62f,z+1.6f},{0.82f,0.10f,0.27f},bench_wood,false},true);
+            add({{x-3.7f,0.98f,z+1.82f},{0.82f,0.34f,0.075f},bench_wood,false},true);
+            Box bin{{x+3.6f,0.52f,z-1.5f},{0.22f,0.52f,0.22f},
+                {0.17f,0.23f,0.24f,1},false};bin.shape=GeometryShape::Cylinder;add(bin,true);
+            add_street_lamps(ox+16.0f+static_cast<float>(bx)*32.0f,
+                oz+16.0f+static_cast<float>(bz)*32.0f);
+            continue;
+        }
+        const bool parking_lot=(district==0||district==1||district==4)&&
+            lot_roll>=9U&&lot_roll<18U;
+        if(parking_lot){
+            add({{x,0.055f,z},{6.3f,0.055f,6.3f},
+                district==1?Color{0.20f,0.22f,0.22f,1}:Color{0.17f,0.19f,0.20f,1},false},true);
+            for(int stripe=0;stripe<6;++stripe){
+                const float sx=x-4.9f+static_cast<float>(stripe)*1.96f;
+                add({{sx,0.118f,z},{0.035f,0.018f,5.3f},{0.78f,0.76f,0.65f,1},false},true);
+            }
+            for(int parked=0;parked<3;++parked){
+                const float px=x+(parked-1)*3.55f;
+                const Color car_color=parked==0?Color{0.55f,0.16f,0.13f,1}:
+                    (parked==1?Color{0.64f,0.65f,0.61f,1}:Color{0.13f,0.28f,0.39f,1});
+                Box parked_body{{px,0.62f,z-1.1f},{1.02f,0.42f,1.82f},car_color,false};
+                parked_body.shape=GeometryShape::SoftBox;add(parked_body,true);
+                Box parked_glass{{px,1.12f,z-1.14f},{0.72f,0.20f,0.90f},
+                    {0.11f,0.23f,0.29f,1},false};parked_glass.shape=GeometryShape::SoftBox;add(parked_glass,true);
+                for(float side:{-1.0f,1.0f})
+                    add({{px+side*0.96f,0.38f,z-2.25f},{0.26f,0.17f,0.29f},
+                        {0.035f,0.04f,0.045f,1},false},true);
+            }
+            add({{x,0.18f,z+4.6f},{5.8f,0.12f,0.22f},{0.25f,0.26f,0.25f,1},false},true);
+            add_street_lamps(ox+16.0f+static_cast<float>(bx)*32.0f,
+                oz+16.0f+static_cast<float>(bz)*32.0f);
+            continue;
+        }
+        const bool construction_site=(district==0||district==1||district==5)&&
+            lot_roll>=18U&&lot_roll<26U;
+        if(construction_site){
+            add({{x,0.045f,z},{6.2f,0.045f,6.2f},{0.32f,0.30f,0.24f,1},false},true);
+            for(int fence=0;fence<7;++fence){
+                const float offset=-5.4f+static_cast<float>(fence)*1.8f;
+                Box front{{x+offset,0.82f,z-5.7f},{0.045f,0.82f,0.045f},
+                    {0.83f,0.42f,0.10f,1},false};front.shape=GeometryShape::Cylinder;add(front,true);
+                add({{x+offset,1.08f,z-5.7f},{0.90f,0.055f,0.045f},
+                    {0.83f,0.42f,0.10f,1},false},true);
+                Box back{{x+offset,0.82f,z+5.7f},{0.045f,0.82f,0.045f},
+                    {0.83f,0.42f,0.10f,1},false};back.shape=GeometryShape::Cylinder;add(back,true);
+            }
+            for(int floor=0;floor<3;++floor){
+                const float y=1.7f+static_cast<float>(floor)*2.6f;
+                add({{x,y,z},{4.2f,0.12f,3.8f},{0.43f,0.44f,0.41f,1},false},true);
+                for(float side:{-1.0f,1.0f}){
+                    Box scaffold{{x+side*4.0f,y+1.0f,z-3.5f},{0.07f,1.0f,0.07f},
+                        {0.45f,0.39f,0.27f,1},false};scaffold.shape=GeometryShape::Cylinder;add(scaffold,true);
+                }
+            }
+            Box crane_pole{{x-4.5f,5.4f,z+3.9f},{0.16f,5.4f,0.16f},
+                {0.78f,0.59f,0.20f,1},false};crane_pole.shape=GeometryShape::Cylinder;add(crane_pole,true);
+            Box crane_arm{{x-1.2f,10.8f,z+3.9f},{3.5f,0.12f,0.12f},
+                {0.78f,0.59f,0.20f,1},false};crane_arm.shape=GeometryShape::Cylinder;
+            crane_arm.yaw=1.5707963f;crane_arm.pitch=1.5707963f;add(crane_arm,true);
+            Box crane_cable{{x+1.4f,8.9f,z+3.9f},{0.035f,1.8f,0.035f},
+                {0.18f,0.19f,0.19f,1},false};crane_cable.shape=GeometryShape::Cylinder;add(crane_cable,true);
+            ++chunk.building_count;
+            add_street_lamps(ox+16.0f+static_cast<float>(bx)*32.0f,
+                oz+16.0f+static_cast<float>(bz)*32.0f);
+            continue;
+        }
+        const bool row_houses=(district==2||district==3||district==5)&&
+            lot_roll>=26U&&lot_roll<46U;
+        if(row_houses){
+            for(int unit=0;unit<3;++unit){
+                const float ux=x+(static_cast<float>(unit)-1.0f)*3.45f;
+                const float uh=7.0f+unit_random(seed^static_cast<std::uint32_t>(unit*0x91+13))*5.0f;
+                const Color home_color=facades[district][(seed+static_cast<std::uint32_t>(unit))%5U];
+                Box home{{ux,uh*0.5f,z},{1.52f,uh*0.5f,5.35f},home_color,true};
+                chunk.collision_boxes.push_back(home);
+                Box shell=home;shell.solid=false;shell.shape=GeometryShape::SoftBox;add(shell,true);
+                add({{ux,1.15f,z-5.39f},{0.54f,1.02f,0.08f},
+                    {0.18f,0.25f,0.28f,1},false},true);
+                add({{ux-0.88f,2.35f,z-5.40f},{0.42f,0.48f,0.055f},
+                    {0.13f,0.31f,0.38f,1},false},true);
+                add({{ux+0.88f,2.35f,z-5.40f},{0.42f,0.48f,0.055f},
+                    {0.13f,0.31f,0.38f,1},false},true);
+                add({{ux,uh*0.65f,z-5.42f},{1.45f,0.07f,0.16f},
+                    facade_accents[district][unit%4],false},true);
+                Box roof{{ux,uh+0.16f,z},{1.61f,0.16f,5.43f},
+                    {0.33f,0.35f,0.34f,1},false};roof.shape=GeometryShape::SoftBox;add(roof,true);
+                Box balcony{{ux,3.85f,z-5.8f},{0.86f,0.08f,0.34f},
+                    {0.33f,0.34f,0.32f,1},false};balcony.shape=GeometryShape::SoftBox;add(balcony,true);
+                ++chunk.building_count;
+            }
+            add({{x,0.06f,z+6.3f},{5.8f,0.06f,0.42f},{0.42f,0.38f,0.31f,1},false},true);
+            continue;
+        }
+        const bool service_garage=(district==1||district==4||district==5)&&
+            lot_roll>=46U&&lot_roll<57U;
+        if(service_garage){
+            add({{x,0.05f,z},{6.1f,0.05f,6.1f},{0.34f,0.35f,0.34f,1},false},true);
+            Box shop{{x,2.25f,z+1.0f},{4.6f,2.2f,4.6f},
+                facades[district][seed%5U],true};
+            chunk.collision_boxes.push_back(shop);shop.solid=false;shop.shape=GeometryShape::SoftBox;add(shop,true);
+            for(int bay=0;bay<2;++bay){
+                const float bx_door=x+(bay==0?-2.25f:2.25f);
+                add({{bx_door,1.48f,z-3.66f},{1.75f,1.32f,0.075f},
+                    {0.13f,0.16f,0.17f,1},false},true);
+                for(int slat=0;slat<5;++slat)
+                    add({{bx_door,0.55f+static_cast<float>(slat)*0.43f,z-3.75f},
+                        {1.65f,0.025f,0.04f},{0.42f,0.45f,0.44f,1},false},false);
+            }
+            add({{x,4.65f,z-2.4f},{5.0f,0.18f,1.1f},{0.72f,0.29f,0.14f,1},false},true);
+            for(float side:{-1.0f,1.0f}){
+                Box tank{{x+side*5.1f,1.05f,z+1.6f},{0.38f,1.05f,0.38f},
+                    {0.46f,0.50f,0.48f,1},false};tank.shape=GeometryShape::Cylinder;add(tank,true);
+            }
+            ++chunk.building_count;
+            add_street_lamps(ox+16.0f+static_cast<float>(bx)*32.0f,
+                oz+16.0f+static_cast<float>(bz)*32.0f);
+            continue;
+        }
         const float width_roll=unit_random(seed^0x71U);
         const float depth_roll=unit_random(seed^0x39U);
         const float w=(district==1?7.0f:5.9f)+width_roll*(district==1?1.4f:1.6f);
