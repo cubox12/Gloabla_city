@@ -918,7 +918,9 @@ const char* CityWorld::story_caption() const noexcept {
         case 11:return "TAVO: NO DEBERIAS ESTAR AQUI.";
         case 12:return "RADIO: CIERRAN EL DISTRITO.";
         case 13:return "MARA: EL REFUGIO ESTA AL FINAL.";
-        case 14:return "NICO: ESTA VEZ, NOS VAMOS.";
+        case 14:return "MARA: FALTA EL TRANSMISOR.";
+        case 15:return "NICO: UNA ULTIMA PARADA.";
+        case 16:return "NICO: AHORA SI, NOS VAMOS.";
         default:return "NICO: DEBO DOS MESES DE RENTA.";
     }
 }
@@ -931,6 +933,7 @@ const char* CityWorld::mission_instruction() const noexcept {
         case MissionStage::MeetMara:return "PASO VIEJO: ENCUENTRA A MARA.";
         case MissionStage::RecoverEvidence:return "ALMACEN: RECUPERA LA CAJA NEGRA.";
         case MissionStage::ReachSafehouse:return "REFUGIO: LLEGA A LA CASA SEGURA.";
+        case MissionStage::ReachMarket:return "MERCADO: RECUPERA EL TRANSMISOR.";
         default:return "CAPITULO 01 COMPLETADO.";
     }
 }
@@ -1011,12 +1014,16 @@ void CityWorld::update(float delta,const InputState&input){
         mission_target_={128.0f,0.0f,256.0f};
         story_beat_=12;story_line_timer_=0.0f;
     }else if(mission_stage_==MissionStage::ReachSafehouse&&mission_distance_<=kMissionCompleteRadius){
+        mission_stage_=MissionStage::ReachMarket;
+        mission_target_={32.0f,0.0f,-320.0f};
+        story_beat_=14;story_line_timer_=0.0f;
+    }else if(mission_stage_==MissionStage::ReachMarket&&mission_distance_<=kMissionCompleteRadius){
         mission_stage_=MissionStage::Completed;
         mission_state_=MissionState::Completed;
-        story_beat_=14;story_line_timer_=0.0f;
+        story_beat_=16;story_line_timer_=0.0f;
     }
     // Timed radio exchanges move the story forward without skipping objectives.
-    if((story_beat_>=5&&story_beat_<=7)||story_beat_==8||story_beat_==12){
+    if((story_beat_>=5&&story_beat_<=7)||story_beat_==8||story_beat_==12||story_beat_==14){
         story_line_timer_+=dt;
         if(story_line_timer_>=3.7f){
             story_line_timer_=0.0f;
@@ -1134,7 +1141,8 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
             {0.12f,0.72f,0.77f,1},false});
         out.push_back({case_pos+Vec3{0.0f,0.0f,0.38f},{0.15f,0.07f,0.025f},
             {0.66f,0.71f,0.69f,1},false});
-    }else if(mission_stage_==MissionStage::ReachSafehouse||mission_stage_==MissionStage::Completed){
+    }else if(mission_stage_==MissionStage::ReachSafehouse||
+             mission_stage_==MissionStage::ReachMarket||mission_stage_==MissionStage::Completed){
         // The evidence case remains visible on Nico after the warehouse objective.
         const Vec3 case_pos=player_position_-player_facing_*0.22f+Vec3{0,1.22f,0};
         Box carried_case{case_pos,{0.20f,0.22f,0.095f},{0.055f,0.075f,0.085f,1},false};
@@ -1153,6 +1161,25 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
                 {0.12f,0.28f,0.24f,1},false});
             out.push_back({entry+Vec3{0,2.20f,-0.12f},{0.15f,0.14f,0.13f},
                 {0.92f,0.67f,0.29f,1},false});
+        }else if(mission_stage_==MissionStage::ReachMarket){
+            // Market transmitter: compact receiver, antenna and status lamp.
+            const Vec3 radio=mission_target_+Vec3{0,0.52f,0};
+            Box receiver{radio,{0.34f,0.30f,0.22f},{0.055f,0.075f,0.085f,1},false};
+            receiver.shape=GeometryShape::SoftBox;out.push_back(receiver);
+            Box antenna{{radio.x+0.20f,radio.y+0.50f,radio.z},{0.035f,0.25f,0.035f},
+                {0.63f,0.68f,0.66f,1},false};
+            antenna.shape=GeometryShape::Cylinder;out.push_back(antenna);
+            Box lamp{{radio.x-0.20f,radio.y+0.14f,radio.z-0.225f},{0.06f,0.06f,0.025f},
+                {0.18f,0.78f,0.68f,1},false};
+            lamp.shape=GeometryShape::Ellipsoid;out.push_back(lamp);
+        }else if(mission_stage_==MissionStage::Completed){
+            // The transmitter remains visible as a small shoulder radio after pickup.
+            const Vec3 right{player_facing_.z,0.0f,-player_facing_.x};
+            const Vec3 radio=player_position_+right*0.22f+Vec3{0,1.36f,0};
+            Box receiver{radio,{0.13f,0.16f,0.07f},{0.055f,0.075f,0.085f,1},false};
+            receiver.shape=GeometryShape::SoftBox;out.push_back(receiver);
+            out.push_back({radio+Vec3{0,0.18f,0},{0.025f,0.12f,0.025f},
+                {0.63f,0.68f,0.66f,1},false});
         }
     }
 
