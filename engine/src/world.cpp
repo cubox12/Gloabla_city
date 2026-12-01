@@ -537,9 +537,31 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
         const Box building{{x,h*0.5f,z},{w,h*0.5f,d},facade,true};
         chunk.collision_boxes.push_back(building);
         const float podium_height=district==0?4.2f:(district==1?2.8f:(district==2?2.45f:3.2f));
-        Box podium{{x,podium_height*0.5f,z},{w,podium_height*0.5f,d},base_color,false};
-        podium.shape=GeometryShape::SoftBox;
-        add(podium,true);
+        const bool furnished=(seed%3U)!=1U;
+        if(furnished){
+            // Selected shops use an open-front room shell: the player cannot enter
+            // yet, but the furniture is inside the building volume and readable from the street.
+            add({{x,0.10f,z},{w,0.10f,d},{0.31f,0.30f,0.26f,1},false},true);
+            add({{x,podium_height*0.5f,z+d-0.16f},{w,podium_height*0.5f,0.16f},
+                base_color,false},true);
+            for(float side:{-1.0f,1.0f})
+                add({{x+side*(w-0.16f),podium_height*0.5f,z},{0.16f,podium_height*0.5f,d},
+                    base_color,false},true);
+            const float opening_half=1.45f;
+            const float wing_half=(w-opening_half)*0.5f;
+            for(float side:{-1.0f,1.0f})
+                add({{x+side*(opening_half+wing_half),podium_height*0.5f,z-d+0.03f},
+                    {wing_half,podium_height*0.5f,0.14f},base_color,false},true);
+            add({{x, podium_height-0.15f,z-d+0.03f},{opening_half,0.15f,0.14f},
+                trim,false},true);
+            for(float side:{-1.0f,1.0f})
+                add({{x+side*opening_half, podium_height*0.5f,z-d+0.03f},
+                    {0.10f,podium_height*0.5f,0.14f},trim,false},true);
+        }else{
+            Box podium{{x,podium_height*0.5f,z},{w,podium_height*0.5f,d},base_color,false};
+            podium.shape=GeometryShape::SoftBox;
+            add(podium,true);
+        }
 
         const float upper_height=std::max(2.0f,h-podium_height);
         const float upper_w=w-((style&1U)?0.72f:0.42f);
@@ -580,27 +602,27 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
                     upper_z-upper_d-0.075f},
                 {0.13f,upper_height*0.34f,0.055f},accent,false},false);
 
-        // Storefront glazing, recessed door and quiet signage make the ground floor readable.
-        const bool furnished=(seed%3U)!=1U;
-        const Color storefront_glass=furnished?warm_glass:glass;
-        add({{x,1.55f,z-d-0.055f},{0.62f,0.86f,0.055f},storefront_glass,false},false);
-        add({{x-1.38f,1.62f,z-d-0.055f},{0.62f,0.76f,0.055f},glass,false},false);
-        add({{x+1.38f,1.62f,z-d-0.055f},{0.62f,0.76f,0.055f},glass,false},false);
-        if(furnished){
-            // Compact shop interiors: display counter, shelves, stool and ceiling lamp.
-            const float interior_z=z-d-0.135f;
-            add({{x,1.54f,interior_z},{0.53f,0.73f,0.018f},
+        // Furnished ground-floor shops expose a framed opening; non-furnished
+        // parcels keep glass panes and a closed facade.
+        if(!furnished){
+            add({{x,1.55f,z-d-0.055f},{0.62f,0.86f,0.055f},glass,false},false);
+            add({{x-1.38f,1.62f,z-d-0.055f},{0.62f,0.76f,0.055f},glass,false},false);
+            add({{x+1.38f,1.62f,z-d-0.055f},{0.62f,0.76f,0.055f},glass,false},false);
+        }else{
+            // Furnishings sit behind the facade plane inside the room shell.
+            const float room_front=z-d+0.30f;
+            add({{x,1.54f,z-d+2.35f},{1.24f,0.73f,0.018f},
                 {0.055f,0.070f,0.074f,1},false},false);
-            add({{x-0.12f,1.08f,interior_z-0.055f},{0.42f,0.075f,0.13f},
+            add({{x,1.08f,room_front+1.02f},{0.72f,0.075f,0.35f},
                 {0.40f,0.25f,0.14f,1},false},false);
-            add({{x-0.37f,1.70f,interior_z-0.08f},{0.07f,0.43f,0.10f},
+            add({{x-0.98f,1.70f,room_front+1.55f},{0.12f,0.43f,0.38f},
                 {0.46f,0.31f,0.18f,1},false},false);
-            add({{x+0.28f,1.32f,interior_z-0.06f},{0.16f,0.22f,0.13f},
+            add({{x+0.80f,1.32f,room_front+0.82f},{0.24f,0.22f,0.30f},
                 {0.17f,0.31f,0.32f,1},false},false);
-            Box stool{{x+0.12f,0.82f,interior_z-0.18f},{0.13f,0.06f,0.12f},
+            Box stool{{x+0.30f,0.82f,room_front+0.44f},{0.13f,0.06f,0.12f},
                 {0.28f,0.20f,0.13f,1},false};
             stool.shape=GeometryShape::SoftBox;add(stool,false);
-            Box interior_light{{x+0.30f,2.20f,interior_z-0.07f},{0.07f,0.08f,0.05f},
+            Box interior_light{{x+0.42f,2.20f,room_front+1.80f},{0.07f,0.08f,0.05f},
                 {0.96f,0.70f,0.34f,1},false};
             interior_light.shape=GeometryShape::Ellipsoid;add(interior_light,false);
         }
