@@ -1625,6 +1625,7 @@ void CityWorld::update(float delta,const InputState&input){
                 dialogue_timer_=2.6f;
             }else{
                 dialogue_phase_=0U;dialogue_timer_=0.0f;
+                ++voice_event_id_; // Refresh HUD so the caption disappears.
             }
         }
     }else if(!cinematic_active()&&dialogue_cooldown_<=0.0f){
