@@ -25,7 +25,7 @@ struct Box {
 struct InputState { float move_x{0.0f}, move_z{0.0f}; };
 
 enum class MissionState : std::uint8_t { InProgress, Completed };
-enum class MissionStage : std::uint8_t { FindVehicle, DeliverPackage, DeliveryAftermath, MeetMara, RecoverEvidence, ReachSafehouse, Completed };
+enum class MissionStage : std::uint8_t { FindVehicle, DeliverPackage, DeliveryAftermath, MeetMara, RecoverEvidence, ReachSafehouse, ReachMarket, Completed };
 
 struct WorldChunk {
     int x{0}, z{0};
