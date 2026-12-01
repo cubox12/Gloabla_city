@@ -22,3 +22,11 @@
 - Añadidos cinco peatones low-poly con recorridos circulares ligeros.
 - Añadida colisión física del suelo y texturas procedurales.
 - Sin mediciones FPS reales; pendiente probar en Android físico.
+
+## Native city expansion
+
+- Added six coordinate-stable city districts with distinct building heights, palettes, paving, lot placement and ground-floor details.
+- Added the connected story objectives "El paso viejo", "La caja negra" and "El refugio" after the initial parcel delivery.
+- Added Mara as a dedicated story character, a recoverable evidence case, safehouse entrance dressing and persistent parcel placement.
+- Updated the HUD to show all chapter stages and optimized collision checks to skip distant chunks.
+- Expanded core tests to traverse the district-to-district mission route.
