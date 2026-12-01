@@ -308,9 +308,10 @@ int main(){
     assert(world.story_beat()==13);
     walk_axis(false,256.0f);
     walk_axis(true,128.0f);
-    assert(world.mission_completed());
-    assert(world.mission_stage()==global_engine::MissionStage::Completed);
+    assert(!world.mission_completed());
+    assert(world.mission_stage()==global_engine::MissionStage::ReachMarket);
     assert(world.story_beat()==14);
+    assert(world.mission_target().x==32.0f&&world.mission_target().z==-320.0f);
     bool found_residential=false;
     for(const WorldChunk& chunk:world.active_chunks())
         found_residential=found_residential||(chunk.x==2&&chunk.z==4&&chunk.district_style==3);
@@ -321,6 +322,30 @@ int main(){
             rooftop_garden=rooftop_garden||(box.shape==GeometryShape::Foliage&&
                 std::abs(box.color.r-0.18f)<1.0e-5f&&std::abs(box.color.g-0.40f)<1.0e-5f);
     assert(rooftop_garden);
+    std::vector<global_engine::Box> radio_scene;
+    world.gather_dynamic_draw_boxes(radio_scene);
+    bool market_radio=false;
+    for(const Box& part:radio_scene)
+        market_radio=market_radio||(part.shape==GeometryShape::SoftBox&&
+            std::abs(part.color.r-0.055f)<1.0e-5f&&std::abs(part.half_extent.x-0.34f)<1.0e-5f);
+    assert(market_radio&&radio_scene.size()<480);
+    for(int i=0;i<230;++i)world.update(1.0f/60.0f,{0,0});
+    assert(world.story_beat()==15);
+    walk_axis(false,-320.0f);
+    walk_axis(true,32.0f);
+    assert(world.mission_completed());
+    assert(world.mission_stage()==global_engine::MissionStage::Completed);
+    assert(world.story_beat()==16);
+    bool found_market=false,market_canopy=false;
+    for(const WorldChunk& chunk:world.active_chunks()){
+        if(chunk.x==0&&chunk.z==-5){
+            found_market=chunk.district_style==4;
+            for(const Box& box:chunk.high_detail_boxes)
+                market_canopy=market_canopy||(std::abs(box.color.r-0.69f)<1.0e-5f&&
+                    std::abs(box.color.g-0.31f)<1.0e-5f&&std::abs(box.color.b-0.18f)<1.0e-5f);
+        }
+    }
+    assert(found_market&&market_canopy);
     assert(world.mission_distance()<=4.25f);
     assert(!world.player_intersects_building());
 
