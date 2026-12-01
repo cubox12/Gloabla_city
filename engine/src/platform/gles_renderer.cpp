@@ -489,7 +489,7 @@ bool GlesRenderer::initialize(){
     dynamic_boxes_.reserve(256);
     // Dynamic humanoids contain mostly tapered 720-vertex parts; reserve to that
     // realistic upper bound rather than the old 960-vertex-per-box worst case.
-    dynamic_vertices_.reserve(256U*720U*10U);
+    dynamic_vertices_.reserve(640U*720U*10U);
     hud_vertices_.reserve(36000U);
     control_vertices_.reserve(16000U);
     GLuint v=compile(GL_VERTEX_SHADER,vs);
@@ -571,7 +571,7 @@ bool GlesRenderer::initialize(){
     glGenBuffers(1,&hud_vertex_buffer_);
     glGenBuffers(1,&control_vertex_buffer_);
     gpu_chunks_.reserve(25U);
-    dynamic_boxes_.reserve(480U);
+    dynamic_boxes_.reserve(640U);
 
     if(shadow_program_&&shadow_mvp_location_>=0&&light_mvp_location_>=0&&
        shadow_map_location_>=0&&shadows_enabled_location_>=0){

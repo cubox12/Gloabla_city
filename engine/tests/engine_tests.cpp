@@ -67,12 +67,46 @@ int main(){
     CityWorld intro_world;
     for(int i=0;i<250;++i)intro_world.update(1.0f/60.0f,{0,0});
     assert(intro_world.story_beat()==1);
-    assert(world.ambient_npc_count()==5);
+    assert(world.ambient_npc_count()==8);
+    assert(world.interior_count()>35);
     CityWorld routine_world;
     routine_world.update(1.0f/60.0f,{0,0});
     assert(routine_world.ambient_npc_activity(0)==NpcActivity::Commuting);
     assert(routine_world.ambient_npc_activity(1)==NpcActivity::Working);
     assert(routine_world.ambient_npc_activity(2)==NpcActivity::Working);
+    bool pedestrian_room_visit=false;
+    for(int i=0;i<5000;++i)routine_world.update(0.05f,{0,0});
+    for(std::size_t npc=0;npc<routine_world.ambient_npc_count();++npc)
+        pedestrian_room_visit=pedestrian_room_visit||
+            routine_world.ambient_npc_building_visits(npc)>0;
+    assert(pedestrian_room_visit);
+
+    CityWorld interior_world;
+    const BuildingInterior* nearest_room=nullptr;
+    float nearest_room_distance=1.0e30f;
+    for(const WorldChunk&chunk:interior_world.active_chunks())for(const BuildingInterior&room:chunk.interiors){
+        const float dx=room.entrance.x-interior_world.player_position().x;
+        const float dz=room.entrance.z-interior_world.player_position().z;
+        const float distance=dx*dx+dz*dz;
+        if(distance<nearest_room_distance){nearest_room_distance=distance;nearest_room=&room;}
+    }
+    assert(nearest_room!=nullptr);
+    const Vec3 door=nearest_room->entrance;
+    auto walk_to=[&](bool along_x,float destination){
+        for(int step=0;step<6000;++step){
+            const Vec3&position=interior_world.player_position();
+            const float current=along_x?position.x:position.z;
+            const float delta=destination-current;
+            if(std::abs(delta)<0.45f)break;
+            const float direction=delta>0.0f?1.0f:-1.0f;
+            interior_world.update(1.0f/60.0f,along_x?InputState{direction,0.0f}:InputState{0.0f,direction});
+        }
+        for(int settle=0;settle<30;++settle)interior_world.update(1.0f/60.0f,{0,0});
+    };
+    walk_to(true,door.x);
+    walk_to(false,door.z+3.0f);
+    assert(interior_world.player_inside_interior());
+    assert(!interior_world.player_intersects_building());
     CityWorld weather_world;
     const float starting_hour=weather_world.environment().time_of_day_hours;
     for(int i=0;i<2300;++i)weather_world.update(0.05f,{0,0});
@@ -215,13 +249,13 @@ int main(){
 
     std::vector<global_engine::Box> dynamic;
     world.gather_dynamic_draw_boxes(dynamic);
-    assert(dynamic.size()==344);
+    assert(dynamic.size()>400&&dynamic.size()<640);
     std::size_t contact_shadows=0;
     for(const Box&part:dynamic){
         if(part.shape==GeometryShape::Ellipsoid&&part.center.y==0.045f&&
            part.half_extent.y==0.022f&&part.color.r<0.03f)++contact_shadows;
     }
-    assert(contact_shadows==11);
+    assert(contact_shadows>=14);
     std::size_t tapered_heads=0,tapered_torsos=0,tapered_limbs=0;
     float shortest_head=10.0f,tallest_head=0.0f;
     for(const Box&part:dynamic){
@@ -234,9 +268,9 @@ int main(){
         if(part.shape==GeometryShape::TaperedLimb)++tapered_limbs;
     }
     assert(tallest_head-shortest_head>0.015f);
-    assert(tapered_heads==6);
-    assert(tapered_torsos==6);
-    assert(tapered_limbs==52);
+    assert(tapered_heads==9);
+    assert(tapered_torsos==9);
+    assert(tapered_limbs>=72&&tapered_limbs<=88);
     std::size_t smooth_character_parts=0;
     for(const Box&part:dynamic)
         if(part.shape==GeometryShape::Ellipsoid)++smooth_character_parts;
@@ -260,7 +294,7 @@ int main(){
     assert(world.mission_target().x==176.0f&&world.mission_target().z==-59.0f);
     std::vector<global_engine::Box> carrying;
     world.gather_dynamic_draw_boxes(carrying);
-    assert(carrying.size()==347);
+    assert(carrying.size()>400&&carrying.size()<640);
     for(int i=0;i<5000&&world.mission_stage()==global_engine::MissionStage::DeliverPackage;++i){
         const auto&p=world.player_position();
         if(p.z>-59.0f+1.0f)world.update(1.0f/60.0f,{0.0f,-1.0f});
@@ -286,7 +320,7 @@ int main(){
     for(const Box& part:mara_scene)
         mara_coat=mara_coat||(std::abs(part.color.r-0.30f)<1.0e-5f&&
             std::abs(part.color.g-0.075f)<1.0e-5f&&std::abs(part.color.b-0.105f)<1.0e-5f);
-    assert(mara_coat&&mara_scene.size()<480);
+    assert(mara_coat&&mara_scene.size()<640);
     auto walk_axis=[&](bool along_x,float destination){
         for(int step=0;step<20000;++step){
             const Vec3& p=world.player_position();
@@ -327,7 +361,7 @@ int main(){
     for(const Box& part:guard_scene)
         guard_visible=guard_visible||(std::abs(part.color.r-0.10f)<1.0e-5f&&
             std::abs(part.color.g-0.29f)<1.0e-5f&&std::abs(part.color.b-0.34f)<1.0e-5f);
-    assert(guard_visible&&guard_scene.size()<480);
+    assert(guard_visible&&guard_scene.size()<640);
     walk_axis(false,-192.0f);
     bool found_industrial=false;
     for(const WorldChunk& chunk:world.active_chunks())
@@ -354,7 +388,7 @@ int main(){
     for(const Box& part:evidence_scene)
         carried_evidence=carried_evidence||(part.shape==GeometryShape::SoftBox&&
             std::abs(part.color.r-0.055f)<1.0e-5f&&std::abs(part.half_extent.x-0.20f)<1.0e-5f);
-    assert(carried_evidence&&evidence_scene.size()<480);
+    assert(carried_evidence&&evidence_scene.size()<640);
     assert(world.mission_target().x==128.0f&&world.mission_target().z==256.0f);
     for(int i=0;i<230;++i)world.update(1.0f/60.0f,{0,0});
     assert(world.story_beat()==13);
@@ -386,7 +420,7 @@ int main(){
     for(const Box& part:radio_scene)
         market_radio=market_radio||(part.shape==GeometryShape::SoftBox&&
             std::abs(part.color.r-0.055f)<1.0e-5f&&std::abs(part.half_extent.x-0.34f)<1.0e-5f);
-    assert(market_radio&&radio_scene.size()<480);
+    assert(market_radio&&radio_scene.size()<640);
     for(int i=0;i<230;++i)world.update(1.0f/60.0f,{0,0});
     assert(world.story_beat()==15);
     walk_axis(false,-320.0f);

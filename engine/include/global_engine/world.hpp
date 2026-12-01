@@ -26,7 +26,17 @@ struct InputState { float move_x{0.0f}, move_z{0.0f}; };
 
 enum class MissionState : std::uint8_t { InProgress, Completed };
 enum class WeatherKind : std::uint8_t { Clear, Cloudy, Rain, Storm, Fog };
-enum class NpcActivity : std::uint8_t { Commuting, Working, Resting, Socializing, Sheltering };
+enum class NpcActivity : std::uint8_t { Commuting, Working, Resting, Socializing, Sheltering, Shopping };
+enum class InteriorKind : std::uint8_t { Home, Shop, Workplace };
+
+struct BuildingInterior {
+    Vec3 center{};
+    Vec3 entrance{};
+    Vec3 inside{};
+    float half_width{0.0f};
+    float half_depth{0.0f};
+    InteriorKind kind{InteriorKind::Shop};
+};
 
 struct EnvironmentState {
     float time_of_day_hours{8.0f};
@@ -47,6 +57,8 @@ struct WorldChunk {
     std::vector<Box> high_detail_boxes;
     std::vector<Box> low_detail_boxes;
     std::vector<Box> collision_boxes;
+    std::vector<BuildingInterior> interiors;
+    std::size_t building_count{0};
 };
 struct StreamingStats {
     std::size_t active_chunks{0};
@@ -71,6 +83,8 @@ public:
     std::size_t static_box_count() const noexcept { return streaming_stats_.resident_boxes; }
     std::size_t building_count() const noexcept { return active_building_count_; }
     bool player_intersects_building() const noexcept;
+    bool player_inside_interior() const noexcept;
+    std::size_t interior_count() const noexcept;
     MissionState mission_state() const noexcept { return mission_state_; }
     MissionStage mission_stage() const noexcept { return mission_stage_; }
     bool mission_completed() const noexcept { return mission_state_ == MissionState::Completed; }
@@ -82,6 +96,12 @@ public:
     const EnvironmentState& environment() const noexcept { return environment_; }
     const char* weather_name() const noexcept;
     std::size_t ambient_npc_count() const noexcept { return ambient_npcs_.size(); }
+    bool ambient_npc_inside_building(std::size_t index) const noexcept {
+        return ambient_npcs_[index % ambient_npcs_.size()].inside_building;
+    }
+    std::size_t ambient_npc_building_visits(std::size_t index) const noexcept {
+        return ambient_npcs_[index % ambient_npcs_.size()].building_visits;
+    }
     NpcActivity ambient_npc_activity(std::size_t index) const noexcept {
         return ambient_npcs_[index % ambient_npcs_.size()].activity;
     }
@@ -108,6 +128,11 @@ private:
         int direction{1};
         NpcActivity activity{NpcActivity::Commuting};
         float routine_pause{0.0f};
+        BuildingInterior home{},workplace{},shop{},current_interior{},destination_interior{};
+        std::array<Vec3,7> nav_points{};
+        std::size_t nav_count{0},nav_index{0},building_visits{0};
+        bool has_home{false},has_workplace{false},has_shop{false};
+        bool inside_building{false},exiting_building{false},routine_initialized{false};
         bool walking{true}, watching{false}, sheltering{false};
     };
     void initialize_ambient_npcs() noexcept;
@@ -143,7 +168,7 @@ private:
     EnvironmentState environment_{};
     float weather_timer_{0.0f};
     std::size_t weather_sequence_{0};
-    std::array<AmbientNpc,5> ambient_npcs_{};
+    std::array<AmbientNpc,8> ambient_npcs_{};
     std::array<TrafficVehicle,4> traffic_vehicles_{};
     Vec3 traffic_anchor_position_{};
     Vec3 npc_anchor_position_{};

@@ -16,7 +16,7 @@ constexpr float kAcceleration=22.0f;
 constexpr int kChunkRadius=2;
 constexpr int kChunksPerAxis=64;
 constexpr float kMissionCompleteRadius=4.25f;
-constexpr std::size_t kDynamicBoxCount=480;
+constexpr std::size_t kDynamicBoxCount=640;
 float clamp_input(float v) noexcept { return std::max(-1.0f,std::min(1.0f,v)); }
 bool overlap(float a0,float a1,float b0,float b1) noexcept { return a0<b1&&a1>b0; }
 std::uint32_t hash_cell(int x,int z,int salt) noexcept {
@@ -301,7 +301,8 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
     // Reserve for the worst facade/window pattern plus road markings and street furniture.
     chunk.high_detail_boxes.reserve(1024);
     chunk.low_detail_boxes.reserve(256);
-    chunk.collision_boxes.reserve(4);
+    chunk.collision_boxes.reserve(512);
+    chunk.interiors.reserve(3);
     const float ox=static_cast<float>(cx)*kChunkSize,oz=static_cast<float>(cz)*kChunkSize;
     chunk.center_x=ox+kChunkSize*0.5f;chunk.center_z=oz+kChunkSize*0.5f;
     auto add=[&](const Box& b,bool low){
@@ -532,23 +533,48 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
         const Color glass{0.18f,0.34f,0.43f,1};
         const Color warm_glass{0.52f,0.40f,0.25f,1};
 
-        // Collision is a single footprint; visible geometry is split into a podium
-        // and a slightly inset tower so every building has a more natural skyline.
+        // The podium is a real ground-floor room. Furnished buildings use perimeter
+        // collision walls with a clear 2.9 m doorway; non-furnished buildings remain solid.
         const Box building{{x,h*0.5f,z},{w,h*0.5f,d},facade,true};
-        chunk.collision_boxes.push_back(building);
         const float podium_height=district==0?4.2f:(district==1?2.8f:(district==2?2.45f:3.2f));
         const bool furnished=(seed%3U)!=1U;
+        const float opening_half=1.45f;
+        const float wing_half=(w-opening_half)*0.5f;
+        InteriorKind room_kind=InteriorKind::Shop;
+        const unsigned use_roll=(seed>>11U)%10U;
+        if(district==3||((district!=1)&&use_roll<2U))room_kind=InteriorKind::Home;
+        else if(district==1||(district==0&&use_roll<7U))room_kind=InteriorKind::Workplace;
+        if(!furnished){
+            chunk.collision_boxes.push_back(building);
+        }else{
+            const Color wall_color=base_color;
+            chunk.collision_boxes.push_back({{x-(w-0.16f),podium_height*0.5f,z},
+                {0.16f,podium_height*0.5f,d},wall_color,true});
+            chunk.collision_boxes.push_back({{x+(w-0.16f),podium_height*0.5f,z},
+                {0.16f,podium_height*0.5f,d},wall_color,true});
+            chunk.collision_boxes.push_back({{x,podium_height*0.5f,z+d-0.16f},
+                {w,podium_height*0.5f,0.16f},wall_color,true});
+            for(float side:{-1.0f,1.0f})
+                chunk.collision_boxes.push_back({{x+side*(opening_half+wing_half),
+                    podium_height*0.5f,z-d+0.03f},{wing_half,podium_height*0.5f,0.14f},
+                    wall_color,true});
+            BuildingInterior room;
+            room.center={x,0.0f,z};
+            room.entrance={x,0.0f,z-d-1.0f};
+            room.inside={x,0.0f,z-d+2.15f};
+            room.half_width=w-0.25f;
+            room.half_depth=d-0.25f;
+            room.kind=room_kind;
+            chunk.interiors.push_back(room);
+        }
+        ++chunk.building_count;
         if(furnished){
-            // Selected shops use an open-front room shell: the player cannot enter
-            // yet, but the furniture is inside the building volume and readable from the street.
-            add({{x,0.10f,z},{w,0.10f,d},{0.31f,0.30f,0.26f,1},false},true);
+            // The open entrance is usable by the player and pedestrian agents.
             add({{x,podium_height*0.5f,z+d-0.16f},{w,podium_height*0.5f,0.16f},
                 base_color,false},true);
             for(float side:{-1.0f,1.0f})
                 add({{x+side*(w-0.16f),podium_height*0.5f,z},{0.16f,podium_height*0.5f,d},
                     base_color,false},true);
-            const float opening_half=1.45f;
-            const float wing_half=(w-opening_half)*0.5f;
             for(float side:{-1.0f,1.0f})
                 add({{x+side*(opening_half+wing_half),podium_height*0.5f,z-d+0.03f},
                     {wing_half,podium_height*0.5f,0.14f},base_color,false},true);
@@ -609,21 +635,48 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
             add({{x-1.38f,1.62f,z-d-0.055f},{0.62f,0.76f,0.055f},glass,false},false);
             add({{x+1.38f,1.62f,z-d-0.055f},{0.62f,0.76f,0.055f},glass,false},false);
         }else{
-            // Furnishings sit behind the facade plane inside the room shell.
+            // Furniture is authored per room use, leaving a clear walking lane from
+            // the entrance to the back half of the room.
             const float room_front=z-d+0.30f;
             add({{x,1.54f,z-d+2.35f},{1.24f,0.73f,0.018f},
                 {0.055f,0.070f,0.074f,1},false},false);
-            add({{x,1.08f,room_front+1.02f},{0.72f,0.075f,0.35f},
-                {0.40f,0.25f,0.14f,1},false},false);
-            add({{x-0.98f,1.70f,room_front+1.55f},{0.12f,0.43f,0.38f},
-                {0.46f,0.31f,0.18f,1},false},false);
-            add({{x+0.80f,1.32f,room_front+0.82f},{0.24f,0.22f,0.30f},
-                {0.17f,0.31f,0.32f,1},false},false);
-            Box stool{{x+0.30f,0.82f,room_front+0.44f},{0.13f,0.06f,0.12f},
-                {0.28f,0.20f,0.13f,1},false};
-            stool.shape=GeometryShape::SoftBox;add(stool,false);
-            Box interior_light{{x+0.42f,2.20f,room_front+1.80f},{0.07f,0.08f,0.05f},
-                {0.96f,0.70f,0.34f,1},false};
+            if(room_kind==InteriorKind::Home){
+                Box bed{{x-1.15f,0.38f,room_front+2.15f},{0.86f,0.30f,1.02f},
+                    {0.42f,0.36f,0.31f,1},false};bed.shape=GeometryShape::SoftBox;add(bed,false);
+                add({{x-1.15f,0.70f,room_front+2.88f},{0.76f,0.10f,0.24f},
+                    {0.80f,0.77f,0.69f,1},false},false);
+                Box sofa{{x+1.45f,0.48f,room_front+2.25f},{0.78f,0.38f,0.42f},
+                    {0.25f,0.33f,0.31f,1},false};sofa.shape=GeometryShape::SoftBox;add(sofa,false);
+                add({{x+0.30f,0.48f,room_front+1.75f},{0.48f,0.34f,0.42f},
+                    {0.38f,0.25f,0.16f,1},false},false);
+                add({{x+0.30f,0.86f,room_front+1.75f},{0.53f,0.06f,0.46f},
+                    {0.48f,0.34f,0.22f,1},false},false);
+            }else if(room_kind==InteriorKind::Workplace){
+                add({{x,0.82f,room_front+2.10f},{0.95f,0.09f,0.48f},
+                    {0.36f,0.25f,0.16f,1},false},false);
+                add({{x,1.35f,room_front+2.38f},{0.34f,0.25f,0.035f},
+                    {0.10f,0.17f,0.18f,1},false},false);
+                add({{x-0.95f,0.52f,room_front+2.10f},{0.26f,0.48f,0.26f},
+                    {0.15f,0.20f,0.22f,1},false},false);
+                Box file_cabinet{{x+1.55f,0.95f,room_front+2.55f},{0.28f,0.82f,0.30f},
+                    {0.30f,0.34f,0.34f,1},false};file_cabinet.shape=GeometryShape::SoftBox;add(file_cabinet,false);
+            }else{
+                add({{x,1.08f,room_front+1.02f},{0.72f,0.075f,0.35f},
+                    {0.40f,0.25f,0.14f,1},false},false);
+                add({{x-0.98f,1.70f,room_front+1.55f},{0.12f,0.43f,0.38f},
+                    {0.46f,0.31f,0.18f,1},false},false);
+                add({{x+0.80f,1.32f,room_front+0.82f},{0.24f,0.22f,0.30f},
+                    {0.17f,0.31f,0.32f,1},false},false);
+                Box stool{{x+0.30f,0.82f,room_front+0.44f},{0.13f,0.06f,0.12f},
+                    {0.28f,0.20f,0.13f,1},false};
+                stool.shape=GeometryShape::SoftBox;add(stool,false);
+            }
+            // A shallow ceiling soffit and warm fixture make the room read as an
+            // enclosed interior while leaving the doorway completely open.
+            add({{x,podium_height-0.12f,z},{w-0.16f,0.10f,d-0.16f},
+                {0.24f,0.25f,0.24f,1},false},true);
+            Box interior_light{{x+0.42f,podium_height-0.34f,room_front+1.80f},
+                {0.07f,0.08f,0.05f},{0.96f,0.70f,0.34f,1},false};
             interior_light.shape=GeometryShape::Ellipsoid;add(interior_light,false);
         }
         const Color sign_colors[]={{0.48f,0.19f,0.14f,1},{0.12f,0.29f,0.34f,1},
@@ -875,7 +928,7 @@ void CityWorld::sync_chunks(){
         return std::abs(c.x-pcx)<=kChunkRadius&&std::abs(c.z-pcz)<=kChunkRadius;
     };
     for(auto it=active_chunks_.begin();it!=active_chunks_.end();){
-        if(!keep(*it)){active_building_count_-=it->collision_boxes.size();
+        if(!keep(*it)){active_building_count_-=it->building_count;
             streaming_stats_.resident_boxes-=it->high_detail_boxes.size();
             it=active_chunks_.erase(it);++streaming_stats_.evicted_chunks;changed=true;
         }else ++it;
@@ -888,7 +941,7 @@ void CityWorld::sync_chunks(){
                 [x,z](const WorldChunk& c){return c.x==x&&c.z==z;});
             if(!found){
                 WorldChunk chunk=generate_chunk(x,z);
-                active_building_count_+=chunk.collision_boxes.size();
+                active_building_count_+=chunk.building_count;
                 streaming_stats_.resident_boxes+=chunk.high_detail_boxes.size();
                 active_chunks_.push_back(std::move(chunk));
                 ++streaming_stats_.generated_chunks;changed=true;
@@ -909,14 +962,15 @@ void CityWorld::initialize_ambient_npcs() noexcept {
         npc.animation_phase=static_cast<float>(index)*1.37f;
         npc.activity=NpcActivity::Commuting;
         npc.routine_pause=2.5f+static_cast<float>(index)*0.8f;
-        npc.sheltering=false;
+        npc.sheltering=false;npc.inside_building=false;npc.exiting_building=false;
+        npc.nav_count=0;npc.nav_index=0;npc.building_visits=0;
+        npc.routine_initialized=false;
         const Vec3 target=direction>0?end:start;
         const Vec3 delta=target-position;
         const float length=std::sqrt(delta.x*delta.x+delta.z*delta.z);
         npc.facing=length>1.0e-4f?Vec3{delta.x/length,0.0f,delta.z/length}:Vec3{0,0,1};
         npc.walking=pause<=0.0f;npc.watching=false;
     };
-    // Agents walk along the two sides of nearby avenues and reverse at route ends.
     set_route(0,{road_x+5.2f,0,road_z-18.0f},{road_x+5.2f,0,road_z-25.0f},
         {road_x+5.2f,0,road_z-8.0f},1.18f,1,0.0f);
     set_route(1,{road_x-5.2f,0,road_z+18.0f},{road_x-5.2f,0,road_z+8.0f},
@@ -927,12 +981,81 @@ void CityWorld::initialize_ambient_npcs() noexcept {
         {road_x-8.0f,0,road_z-5.2f},0.92f,1,1.25f);
     set_route(4,{road_x+37.2f,0,road_z+2.0f},{road_x+37.2f,0,road_z-12.0f},
         {road_x+37.2f,0,road_z+14.0f},1.12f,-1,0.3f);
+    set_route(5,{road_x-37.2f,0,road_z+1.5f},{road_x-37.2f,0,road_z-12.0f},
+        {road_x-37.2f,0,road_z+14.0f},1.04f,1,0.6f);
+    set_route(6,{road_x+2.0f,0,road_z-37.2f},{road_x-12.0f,0,road_z-37.2f},
+        {road_x+14.0f,0,road_z-37.2f},1.22f,-1,0.2f);
+    set_route(7,{road_x-2.0f,0,road_z+37.2f},{road_x-14.0f,0,road_z+37.2f},
+        {road_x+12.0f,0,road_z+37.2f},0.98f,1,0.8f);
+
+    auto nearest_interior=[&](const Vec3&from,InteriorKind kind,BuildingInterior&result){
+        float best=1.0e30f;bool found=false;
+        for(const WorldChunk&chunk:active_chunks_)for(const BuildingInterior&room:chunk.interiors){
+            if(room.kind!=kind)continue;
+            const float dx=room.entrance.x-from.x,dz=room.entrance.z-from.z;
+            const float distance=dx*dx+dz*dz;
+            if(distance<best){best=distance;result=room;found=true;}
+        }
+        return found;
+    };
+    auto nearest_any=[&](const Vec3&from,BuildingInterior&result){
+        float best=1.0e30f;bool found=false;
+        for(const WorldChunk&chunk:active_chunks_)for(const BuildingInterior&room:chunk.interiors){
+            const float dx=room.entrance.x-from.x,dz=room.entrance.z-from.z;
+            const float distance=dx*dx+dz*dz;
+            if(distance<best){best=distance;result=room;found=true;}
+        }
+        return found;
+    };
+    for(AmbientNpc&npc:ambient_npcs_){
+        npc.has_home=nearest_interior(npc.position,InteriorKind::Home,npc.home);
+        npc.has_workplace=nearest_interior(npc.position,InteriorKind::Workplace,npc.workplace);
+        npc.has_shop=nearest_interior(npc.position,InteriorKind::Shop,npc.shop);
+        BuildingInterior fallback;
+        if(nearest_any(npc.position,fallback)){
+            if(!npc.has_home)npc.home=fallback;
+            if(!npc.has_workplace)npc.workplace=fallback;
+            if(!npc.has_shop)npc.shop=fallback;
+        }else{
+            npc.home={};npc.workplace={};npc.shop={};
+        }
+    }
     npc_anchor_position_=player_position_;
 }
 void CityWorld::update_ambient_npcs(float dt) noexcept {
     const float hour=environment_.time_of_day_hours;
+    auto push_waypoint=[](AmbientNpc&npc,const Vec3&point){
+        if(npc.nav_count<npc.nav_points.size())npc.nav_points[npc.nav_count++]=point;
+    };
+    auto begin_trip=[&](AmbientNpc&npc,const BuildingInterior&destination){
+        npc.nav_count=0;npc.nav_index=0;
+        npc.destination_interior=destination;
+        npc.exiting_building=npc.inside_building;
+        Vec3 origin=npc.position;
+        if(npc.inside_building){
+            push_waypoint(npc,npc.current_interior.entrance);
+            origin=npc.current_interior.entrance;
+        }
+        const float start_road_x=std::round(origin.x/32.0f)*32.0f;
+        const float start_road_z=std::round(origin.z/32.0f)*32.0f;
+        const float start_side_x=origin.x>=start_road_x?5.2f:-5.2f;
+        const float start_side_z=origin.z>=start_road_z?5.2f:-5.2f;
+        const Vec3 start_sidewalk{start_road_x+start_side_x,0.0f,start_road_z+start_side_z};
+        push_waypoint(npc,start_sidewalk);
+        const float target_road_x=std::round(destination.entrance.x/32.0f)*32.0f;
+        const float target_road_z=std::round(destination.entrance.z/32.0f)*32.0f;
+        const float target_side_x=destination.entrance.x>=target_road_x?5.2f:-5.2f;
+        const float target_side_z=destination.entrance.z>=target_road_z?5.2f:-5.2f;
+        const float target_walk_x=target_road_x+target_side_x;
+        const float target_walk_z=target_road_z+target_side_z;
+        push_waypoint(npc,{target_walk_x,0.0f,start_sidewalk.z});
+        push_waypoint(npc,{target_walk_x,0.0f,target_walk_z});
+        push_waypoint(npc,{destination.entrance.x,0.0f,target_walk_z});
+        push_waypoint(npc,destination.entrance);
+        push_waypoint(npc,destination.inside);
+    };
     for(std::size_t index=0;index<ambient_npcs_.size();++index){
-        AmbientNpc& npc=ambient_npcs_[index];
+        AmbientNpc&npc=ambient_npcs_[index];
         NpcActivity scheduled=NpcActivity::Resting;
         switch(index){
             case 0:
@@ -946,98 +1069,116 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
                     NpcActivity::Commuting:NpcActivity::Resting);
                 break;
             case 2:
-                scheduled=((hour>=6.0f&&hour<14.0f)||(hour>=15.0f&&hour<19.0f))?
-                    NpcActivity::Working:(hour>=14.0f&&hour<15.0f?
-                    NpcActivity::Socializing:NpcActivity::Resting);
+                scheduled=(hour>=6.0f&&hour<12.0f)?NpcActivity::Working:
+                    ((hour>=12.0f&&hour<13.0f)?NpcActivity::Shopping:
+                    (hour>=13.0f&&hour<14.0f?NpcActivity::Working:
+                    (hour>=14.0f&&hour<15.0f?NpcActivity::Socializing:
+                    (hour>=15.0f&&hour<19.0f?NpcActivity::Working:NpcActivity::Resting))));
                 break;
             case 3:
                 scheduled=(hour>=7.0f&&hour<9.0f)?NpcActivity::Commuting:
-                    ((hour>=9.0f&&hour<17.0f)?NpcActivity::Working:
-                    ((hour>=17.0f&&hour<21.0f)?NpcActivity::Socializing:NpcActivity::Resting));
+                    ((hour>=9.0f&&hour<12.0f)?NpcActivity::Working:
+                    ((hour>=12.0f&&hour<13.0f)?NpcActivity::Shopping:
+                    ((hour>=13.0f&&hour<17.0f)?NpcActivity::Working:
+                    ((hour>=17.0f&&hour<21.0f)?NpcActivity::Socializing:NpcActivity::Resting))));
+                break;
+            case 4:
+                scheduled=(hour>=7.0f&&hour<9.0f)?NpcActivity::Commuting:
+                    ((hour>=9.0f&&hour<12.0f)?NpcActivity::Working:
+                    ((hour>=12.0f&&hour<13.0f)?NpcActivity::Shopping:
+                    ((hour>=13.0f&&hour<15.0f)?NpcActivity::Working:
+                    ((hour>=15.0f&&hour<20.0f)?NpcActivity::Socializing:NpcActivity::Resting))));
+                break;
+            case 5:
+                scheduled=(hour>=6.0f&&hour<14.0f)?NpcActivity::Working:
+                    ((hour>=14.0f&&hour<17.0f)?NpcActivity::Socializing:NpcActivity::Resting);
+                break;
+            case 6:
+                scheduled=(hour>=6.0f&&hour<8.0f)?NpcActivity::Commuting:
+                    ((hour>=8.0f&&hour<16.0f)?NpcActivity::Working:
+                    ((hour>=16.0f&&hour<21.0f)?NpcActivity::Socializing:NpcActivity::Resting));
                 break;
             default:
-                scheduled=(hour>=7.0f&&hour<9.0f)?NpcActivity::Commuting:
-                    ((hour>=9.0f&&hour<15.0f)?NpcActivity::Working:
-                    ((hour>=15.0f&&hour<20.0f)?NpcActivity::Socializing:NpcActivity::Resting));
+                scheduled=(hour>=7.0f&&hour<9.0f)?NpcActivity::Shopping:
+                    ((hour>=9.0f&&hour<18.0f)?NpcActivity::Working:
+                    ((hour>=18.0f&&hour<22.0f)?NpcActivity::Socializing:NpcActivity::Resting));
                 break;
         }
         const bool seek_shelter=environment_.rain_intensity>0.48f&&
             (index==1U||index==3U||index==4U);
         if(seek_shelter)scheduled=NpcActivity::Sheltering;
-        if(npc.activity!=scheduled){
-            npc.activity=scheduled;
-            npc.sheltering=seek_shelter;
-            npc.routine_pause=scheduled==NpcActivity::Working?3.0f:
-                (scheduled==NpcActivity::Socializing?2.0f:0.6f);
-            npc.pause_timer=npc.routine_pause;
-            npc.walking=false;
+        const BuildingInterior*destination=&npc.workplace;
+        if(scheduled==NpcActivity::Resting||
+           (scheduled==NpcActivity::Commuting&&hour>=16.0f))destination=&npc.home;
+        else if(scheduled==NpcActivity::Shopping||scheduled==NpcActivity::Socializing||
+                scheduled==NpcActivity::Sheltering)destination=&npc.shop;
+        const bool schedule_changed=!npc.routine_initialized||npc.activity!=scheduled;
+        const bool destination_changed=npc.routine_initialized&&
+            (std::abs(npc.destination_interior.entrance.x-destination->entrance.x)>0.1f||
+             std::abs(npc.destination_interior.entrance.z-destination->entrance.z)>0.1f);
+        if(schedule_changed||destination_changed){
+            npc.activity=scheduled;npc.sheltering=seek_shelter;
+            if(destination->half_width>0.0f&&destination->half_depth>0.0f)
+                begin_trip(npc,*destination);
+            npc.routine_initialized=true;
         }
         npc.animation_phase+=dt*(npc.walking?7.2f:0.65f);
         const float dx=player_position_.x-npc.position.x;
         const float dz=player_position_.z-npc.position.z;
         const float distance_squared=dx*dx+dz*dz;
-        if(distance_squared<8.0f*8.0f){
+        if(!npc.inside_building&&distance_squared<8.0f*8.0f){
             npc.watching=true;
-            npc.walking=false;
-            const float distance=std::sqrt(std::max(distance_squared,1.0e-5f));
-            npc.facing={dx/distance,0.0f,dz/distance};
-            if(distance<2.8f){
-                const float step=std::min(0.75f*dt,0.04f);
-                npc.position.x-=npc.facing.x*step;
-                npc.position.z-=npc.facing.z*step;
-                npc.walking=true;
+            if(distance_squared>1.0e-5f){
+                const float distance=std::sqrt(distance_squared);
+                npc.facing={dx/distance,0.0f,dz/distance};
+                if(distance<2.8f){
+                    const float step=std::min(0.75f*dt,0.04f);
+                    npc.position.x-=npc.facing.x*step;
+                    npc.position.z-=npc.facing.z*step;
+                }
             }
+            npc.walking=false;
             continue;
         }
         npc.watching=false;
-        if(npc.activity==NpcActivity::Resting||npc.activity==NpcActivity::Sheltering){
-            npc.walking=false;
+        if(npc.nav_index<npc.nav_count){
+            const Vec3 target=npc.nav_points[npc.nav_index];
+            const float tx=target.x-npc.position.x,tz=target.z-npc.position.z;
+            const float distance=std::sqrt(tx*tx+tz*tz);
+            if(distance<0.34f){
+                npc.position=target;
+                ++npc.nav_index;
+                if(npc.exiting_building&&npc.nav_index==1U){
+                    npc.inside_building=false;npc.exiting_building=false;
+                }
+                if(npc.nav_index>=npc.nav_count){
+                    npc.inside_building=true;
+                    npc.current_interior=npc.destination_interior;
+                    ++npc.building_visits;
+                    npc.nav_count=0;npc.nav_index=0;npc.walking=false;
+                }
+                continue;
+            }
+            float speed=npc.speed;
+            if(npc.activity==NpcActivity::Commuting)speed*=1.30f;
+            else if(npc.activity==NpcActivity::Working)speed*=0.86f;
+            else if(npc.activity==NpcActivity::Shopping)speed*=0.82f;
+            else if(npc.activity==NpcActivity::Socializing)speed*=0.76f;
+            if(environment_.rain_intensity>0.25f)speed*=0.82f;
+            const float step=std::min(speed*dt,distance);
+            npc.facing={tx/distance,0.0f,tz/distance};
+            Vec3 candidate=npc.position+npc.facing*step;
+            if(!npc.inside_building&&collides_with_building(candidate)){
+                const Vec3 x_slide{candidate.x,npc.position.y,npc.position.z};
+                const Vec3 z_slide{npc.position.x,npc.position.y,candidate.z};
+                if(!collides_with_building(x_slide))candidate=x_slide;
+                else if(!collides_with_building(z_slide))candidate=z_slide;
+                else{npc.walking=false;continue;}
+            }
+            npc.position=candidate;npc.walking=step>0.0f;
             continue;
         }
-        if(npc.pause_timer>0.0f){
-            npc.pause_timer=std::max(0.0f,npc.pause_timer-dt);
-            npc.walking=false;
-            continue;
-        }
-        const Vec3 target=npc.direction>0?npc.route_end:npc.route_start;
-        const float tx=target.x-npc.position.x,tz=target.z-npc.position.z;
-        const float distance=std::sqrt(tx*tx+tz*tz);
-        if(distance<0.32f){
-            npc.position=target;
-            npc.direction=-npc.direction;
-            npc.pause_timer=(npc.activity==NpcActivity::Working?3.5f:
-                (npc.activity==NpcActivity::Socializing?2.4f:0.85f))+
-                static_cast<float>(index)*0.24f;
-            npc.walking=false;
-            continue;
-        }
-        bool yielding_to_pedestrian=false;
-        for(const AmbientNpc& other:ambient_npcs_){
-            if(&other==&npc)continue;
-            const float sx=npc.position.x-other.position.x;
-            const float sz=npc.position.z-other.position.z;
-            const float separation=sx*sx+sz*sz;
-            if(separation>1.25f*1.25f||separation<1.0e-5f)continue;
-            const float inverse=1.0f/std::sqrt(separation);
-            const float push=std::min(0.55f*dt,0.10f);
-            npc.position.x+=sx*inverse*push;
-            npc.position.z+=sz*inverse*push;
-            npc.facing={sx*inverse,0.0f,sz*inverse};
-            npc.walking=true;
-            yielding_to_pedestrian=true;
-            break;
-        }
-        if(yielding_to_pedestrian)continue;
-        float speed=npc.speed;
-        if(npc.activity==NpcActivity::Commuting)speed*=1.28f;
-        else if(npc.activity==NpcActivity::Working)speed*=0.58f;
-        else if(npc.activity==NpcActivity::Socializing)speed*=0.72f;
-        if(environment_.rain_intensity>0.25f)speed*=0.82f;
-        const float step=std::min(speed*dt,distance);
-        npc.facing={tx/distance,0.0f,tz/distance};
-        npc.position.x+=npc.facing.x*step;
-        npc.position.z+=npc.facing.z*step;
-        npc.walking=step>0.0f;
+        npc.walking=false;
     }
 }
 void CityWorld::initialize_traffic_vehicles() noexcept {
@@ -1304,20 +1445,24 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
     };
     if(mission_stage_==MissionStage::DeliverPackage)
         draw_parcel(player_position_+Vec3{0.30f,1.18f,-0.18f},false);
-    const std::array<Color,5> npc_skin{{
+    const std::array<Color,8> npc_skin{{
         {0.72f,0.52f,0.39f,1},{0.48f,0.32f,0.23f,1},{0.83f,0.65f,0.51f,1},
-        {0.61f,0.42f,0.31f,1},{0.76f,0.57f,0.43f,1}}};
-    const std::array<Color,5> npc_hair{{
+        {0.61f,0.42f,0.31f,1},{0.76f,0.57f,0.43f,1},{0.56f,0.37f,0.28f,1},
+        {0.88f,0.70f,0.56f,1},{0.39f,0.27f,0.21f,1}}};
+    const std::array<Color,8> npc_hair{{
         {0.055f,0.045f,0.040f,1},{0.16f,0.085f,0.035f,1},{0.10f,0.075f,0.055f,1},
-        {0.22f,0.17f,0.12f,1},{0.035f,0.030f,0.028f,1}}};
-    const std::array<Color,5> npc_shirts{{
+        {0.22f,0.17f,0.12f,1},{0.035f,0.030f,0.028f,1},{0.12f,0.08f,0.055f,1},
+        {0.29f,0.20f,0.12f,1},{0.07f,0.055f,0.045f,1}}};
+    const std::array<Color,8> npc_shirts{{
         {0.42f,0.20f,0.14f,1},{0.14f,0.25f,0.34f,1},{0.38f,0.40f,0.32f,1},
-        {0.42f,0.39f,0.34f,1},{0.22f,0.25f,0.29f,1}}};
-    const std::array<Color,5> npc_pants{{
+        {0.42f,0.39f,0.34f,1},{0.22f,0.25f,0.29f,1},{0.21f,0.34f,0.27f,1},
+        {0.45f,0.29f,0.17f,1},{0.19f,0.24f,0.31f,1}}};
+    const std::array<Color,8> npc_pants{{
         {0.14f,0.16f,0.18f,1},{0.26f,0.24f,0.20f,1},{0.20f,0.23f,0.25f,1},
-        {0.32f,0.27f,0.22f,1},{0.16f,0.16f,0.17f,1}}};
-    const std::array<float,5> npc_height{{1.00f,0.94f,1.08f,0.97f,1.02f}};
-    const std::array<float,5> npc_width{{0.92f,1.05f,1.10f,0.95f,0.98f}};
+        {0.32f,0.27f,0.22f,1},{0.16f,0.16f,0.17f,1},{0.16f,0.18f,0.17f,1},
+        {0.26f,0.20f,0.15f,1},{0.13f,0.17f,0.21f,1}}};
+    const std::array<float,8> npc_height{{1.00f,0.94f,1.08f,0.97f,1.02f,1.04f,0.91f,1.11f}};
+    const std::array<float,8> npc_width{{0.92f,1.05f,1.10f,0.95f,0.98f,1.03f,0.90f,1.08f}};
     for(std::size_t i=0;i<ambient_npcs_.size();++i){
         const AmbientNpc& npc=ambient_npcs_[i];
         const Color shirt=npc_shirts[i];
@@ -1565,4 +1710,19 @@ void CityWorld::gather_draw_boxes(std::vector<Box>&out)const{
     append_dynamic_draw_boxes(out);
 }
 bool CityWorld::player_intersects_building()const noexcept{return collides_with_building(player_position_);}
+bool CityWorld::player_inside_interior()const noexcept {
+    for(const WorldChunk&chunk:active_chunks_)for(const BuildingInterior&room:chunk.interiors){
+        const float dx=std::abs(player_position_.x-room.center.x);
+        const float dz=player_position_.z-room.center.z;
+        if(dx<room.half_width-0.45f&&dz>-room.half_depth+0.45f&&
+           dz<room.half_depth-0.45f&&
+           player_position_.z>room.center.z-room.half_depth+0.55f)return true;
+    }
+    return false;
+}
+std::size_t CityWorld::interior_count()const noexcept {
+    std::size_t count=0;
+    for(const WorldChunk&chunk:active_chunks_)count+=chunk.interiors.size();
+    return count;
+}
 } // namespace global_engine
