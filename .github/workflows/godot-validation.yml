@@ -99,7 +99,20 @@ jobs:
             SYMBOLS="/tmp/global-city-beta-apk/$ABI-symbols.txt"
             "$NM" -D --defined-only "$LIB" > "$SYMBOLS"
             echo "Checking exported native symbols for $ABI"
-            grep -E '[[:space:]](ANativeActivity_onCreate|android_main)
+            grep -q 'ANativeActivity_onCreate' "$SYMBOLS" || {
+              echo "Missing ANativeActivity_onCreate in $ABI"
+              exit 1
+            }
+            grep -q 'android_main' "$SYMBOLS" || {
+              echo "Missing android_main in $ABI"
+              exit 1
+            }
+          done
+          BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
+          echo "$BADGING" | grep -F "versionName='0.1'"
+          MANIFEST_DUMP="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml)"
+          echo "$MANIFEST_DUMP" | grep -F 'GLOBAL CITY-BETA'
+          echo "$MANIFEST_DUMP" | grep -F 'com.globalcity.engine.GlobalCityActivity'
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
