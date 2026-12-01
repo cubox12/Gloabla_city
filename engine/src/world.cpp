@@ -1294,8 +1294,8 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
             if(slot<npc.memory_observations.size()&&
                npc.memory_observations[slot]<65535U)++npc.memory_observations[slot];
         }
-        if(!npc.inside_building&&distance_squared<5.0f*5.0f)
-            npc.player_affinity=std::min(1.0f,npc.player_affinity+dt*0.0035f);
+        if(!npc.inside_building&&distance_squared<8.0f*8.0f)
+            npc.player_affinity=std::min(1.0f,npc.player_affinity+dt*0.0020f);
         if(peer_index<ambient_npcs_.size()){
             AmbientNpc&peer=ambient_npcs_[peer_index];
             const float bond=std::min(1.0f,npc.relationships[peer_index]+dt*0.006f);
