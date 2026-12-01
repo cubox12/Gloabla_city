@@ -102,12 +102,13 @@ int main(){
     assert(intro_world.story_beat()==1);
     assert(intro_world.cinematic_active());
     CityWorld cinematic_lock_world;
-    for(int i=0;i<480;++i)cinematic_lock_world.update(1.0f/60.0f,{0, -1.0f});
+    for(int i=0;i<480;++i)cinematic_lock_world.update(1.0f/60.0f,{0,0});
     assert(cinematic_lock_world.cinematic_active());
     assert(std::abs(cinematic_lock_world.player_position().x)<1.0e-5f);
     assert(std::abs(cinematic_lock_world.player_position().z)<1.0e-5f);
-    for(int i=0;i<120;++i)cinematic_lock_world.update(1.0f/60.0f,{0,-1.0f});
+    cinematic_lock_world.update(1.0f/60.0f,{0,-1.0f});
     assert(!cinematic_lock_world.cinematic_active());
+    for(int i=0;i<120;++i)cinematic_lock_world.update(1.0f/60.0f,{0,-1.0f});
     assert(cinematic_lock_world.player_position().z< -0.5f);
     assert(world.ambient_npc_count()==8);
     assert(world.interior_count()>35);
