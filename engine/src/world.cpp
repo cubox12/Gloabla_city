@@ -988,6 +988,12 @@ void CityWorld::reset(){
     environment_.daylight=0.5f;
     weather_timer_=0.0f;weather_sequence_=0;
     vehicle_position_={96.0f,0.0f,-6.0f};
+    player_vehicle_position_=vehicle_position_;player_vehicle_color_={0.06f,0.25f,0.54f,1.0f};
+    player_vehicle_heading_=0.0f;player_vehicle_speed_=0.0f;player_vehicle_health_=1.0f;
+    player_vehicle_exists_=false;player_vehicle_occupied_=false;player_vehicle_stolen_=false;
+    parked_mission_car_available_=true;wanted_level_=0;police_escape_timer_=0.0f;
+    police_siren_phase_=0.0f;police_distance_=0.0f;police_position_={};
+    police_forward_={1.0f,0.0f,0.0f};police_heading_=0.0f;police_speed_=0.0f;police_active_=false;
     mission_target_=vehicle_position_;
     mission_distance_=std::sqrt(mission_target_.x*mission_target_.x+
         mission_target_.z*mission_target_.z);
@@ -1432,7 +1438,7 @@ void CityWorld::initialize_traffic_vehicles() noexcept {
         vehicle.cruise_speed=speed;vehicle.current_speed=speed*0.78f;
         vehicle.direction=direction;vehicle.along_z=along_z;
         vehicle.color=color;vehicle.pause_timer=0.0f;vehicle.braking=false;
-        vehicle.utility_van=utility_van;
+        vehicle.utility_van=utility_van;vehicle.active=true;
         const Vec3 target=direction>0?end:start;
         const Vec3 delta=target-position;
         const float length=std::sqrt(delta.x*delta.x+delta.z*delta.z);
@@ -1452,11 +1458,18 @@ void CityWorld::initialize_traffic_vehicles() noexcept {
     set_route(3,{road_x-29.65f,0,road_z-34.0f},
         {road_x-29.65f,0,road_z-50.0f},{road_x-29.65f,0,road_z+50.0f},
         3.25f,1,true,{0.20f,0.39f,0.24f,1},true);
+    set_route(4,{road_x+34.0f,0,road_z+29.65f},
+        {road_x-50.0f,0,road_z+29.65f},{road_x+50.0f,0,road_z+29.65f},
+        4.55f,1,false,{0.45f,0.46f,0.43f,1},false);
+    set_route(5,{road_x-34.0f,0,road_z-29.65f},
+        {road_x-50.0f,0,road_z-29.65f},{road_x+50.0f,0,road_z-29.65f},
+        3.70f,-1,false,{0.20f,0.29f,0.42f,1},false);
     traffic_anchor_position_=player_position_;
 }
 void CityWorld::update_traffic_vehicles(float dt) noexcept {
     for(std::size_t i=0;i<traffic_vehicles_.size();++i){
         TrafficVehicle& vehicle=traffic_vehicles_[i];
+        if(!vehicle.active)continue;
         const Vec3 target=vehicle.direction>0?vehicle.route_end:vehicle.route_start;
         const float tx=target.x-vehicle.position.x,tz=target.z-vehicle.position.z;
         const float route_distance=std::sqrt(tx*tx+tz*tz);
@@ -1492,7 +1505,7 @@ void CityWorld::update_traffic_vehicles(float dt) noexcept {
         for(std::size_t other=0;other<traffic_vehicles_.size();++other){
             if(other==i)continue;
             const TrafficVehicle& lead=traffic_vehicles_[other];
-            if(hazard_in_lane(lead.position,5.0f+vehicle.current_speed*1.55f,2.35f)){
+            if(lead.active&&hazard_in_lane(lead.position,5.0f+vehicle.current_speed*1.55f,2.35f)){
                 should_brake=true;
                 break;
             }
@@ -1513,6 +1526,105 @@ void CityWorld::update_traffic_vehicles(float dt) noexcept {
         vehicle.position.z+=vehicle.forward.z*step;
     }
 }
+void CityWorld::update_player_vehicle(float dt,const InputState&input) noexcept {
+    if(!player_vehicle_occupied_)return;
+    const float steer=clamp_input(input.move_x);
+    const float throttle=clamp_input(-input.move_z);
+    if(throttle>0.05f){
+        const float acceleration=player_vehicle_speed_<0.0f?15.0f:8.2f;
+        player_vehicle_speed_=std::min(28.0f,player_vehicle_speed_+throttle*acceleration*dt);
+    }else if(throttle< -0.05f){
+        if(player_vehicle_speed_>0.55f)
+            player_vehicle_speed_=std::max(0.0f,player_vehicle_speed_-13.0f*(-throttle)*dt);
+        else player_vehicle_speed_=std::max(-7.0f,player_vehicle_speed_+throttle*5.0f*dt);
+    }else{
+        const float drag=1.05f*dt;
+        if(player_vehicle_speed_>0.0f)player_vehicle_speed_=std::max(0.0f,player_vehicle_speed_-drag);
+        else player_vehicle_speed_=std::min(0.0f,player_vehicle_speed_+drag);
+    }
+    const float speed_factor=std::max(0.22f,std::min(1.0f,std::abs(player_vehicle_speed_)/8.0f));
+    player_vehicle_heading_+=steer*1.75f*speed_factor*dt*(player_vehicle_speed_>=0.0f?1.0f:-1.0f);
+    constexpr float pi=3.14159265358979323846f;
+    if(player_vehicle_heading_>pi)player_vehicle_heading_-=2.0f*pi;
+    if(player_vehicle_heading_<-pi)player_vehicle_heading_+=2.0f*pi;
+    const Vec3 forward{std::cos(player_vehicle_heading_),0.0f,std::sin(player_vehicle_heading_)};
+    const Vec3 right{-forward.z,0.0f,forward.x};
+    Vec3 next=player_vehicle_position_+forward*(player_vehicle_speed_*dt);
+    auto blocked=[&](const Vec3&center){
+        return collides_with_building(center)||
+            collides_with_building(center+forward*1.42f)||
+            collides_with_building(center-forward*1.42f)||
+            collides_with_building(center+right*0.78f)||
+            collides_with_building(center-right*0.78f);
+    };
+    bool hit=blocked(next);
+    for(const TrafficVehicle&traffic:traffic_vehicles_){
+        if(!traffic.active)continue;
+        const float dx=traffic.position.x-next.x,dz=traffic.position.z-next.z;
+        if(dx*dx+dz*dz<3.45f*3.45f){hit=true;break;}
+    }
+    if(hit){
+        player_vehicle_speed_=-player_vehicle_speed_*0.16f;
+        player_vehicle_health_=std::max(0.0f,player_vehicle_health_-0.035f);
+    }else player_vehicle_position_=next;
+    player_position_=player_vehicle_position_;
+    player_facing_=forward;
+    player_velocity_=forward*player_vehicle_speed_;
+}
+
+void CityWorld::update_police(float dt) noexcept {
+    if(wanted_level_==0U){police_active_=false;police_speed_=0.0f;police_distance_=0.0f;return;}
+    const Vec3 target=player_vehicle_occupied_?player_vehicle_position_:player_position_;
+    if(!police_active_){
+        const Vec3 forward=player_vehicle_occupied_?
+            Vec3{std::cos(player_vehicle_heading_),0.0f,std::sin(player_vehicle_heading_)}:player_facing_;
+        const Vec3 right{-forward.z,0.0f,forward.x};
+        police_position_=target-forward*44.0f+right*5.2f;
+        if(collides_with_building(police_position_)){
+            const float road_x=std::round(target.x/32.0f)*32.0f;
+            const float road_z=std::round(target.z/32.0f)*32.0f;
+            police_position_={road_x+5.2f,0.0f,road_z-38.0f};
+        }
+        police_heading_=std::atan2(target.z-police_position_.z,target.x-police_position_.x);
+        police_forward_={std::cos(police_heading_),0.0f,std::sin(police_heading_)};
+        police_speed_=0.0f;police_active_=true;
+    }
+    const float dx=target.x-police_position_.x,dz=target.z-police_position_.z;
+    police_distance_=std::sqrt(dx*dx+dz*dz);
+    if(police_distance_>118.0f)police_escape_timer_+=dt;
+    else police_escape_timer_=0.0f;
+    if(police_escape_timer_>=18.0f){
+        if(wanted_level_>0U)--wanted_level_;
+        police_escape_timer_=0.0f;police_active_=false;police_speed_=0.0f;
+        return;
+    }
+    const float desired_heading=std::atan2(dz,dx);
+    float angle_delta=desired_heading-police_heading_;
+    constexpr float pi=3.14159265358979323846f;
+    while(angle_delta>pi)angle_delta-=2.0f*pi;
+    while(angle_delta< -pi)angle_delta+=2.0f*pi;
+    const float max_turn=(0.82f+police_speed_*0.035f)*dt;
+    police_heading_+=std::max(-max_turn,std::min(max_turn,angle_delta));
+    police_forward_={std::cos(police_heading_),0.0f,std::sin(police_heading_)};
+    const float desired_speed=police_distance_>7.0f?15.5f:2.0f;
+    const float accel=desired_speed>police_speed_?3.8f:7.2f;
+    police_speed_+=std::max(-accel*dt,std::min(accel*dt,desired_speed-police_speed_));
+    Vec3 next=police_position_+police_forward_*(police_speed_*dt);
+    if(collides_with_building(next)){
+        const Vec3 side{-police_forward_.z,0.0f,police_forward_.x};
+        const Vec3 sidestep_a=next+side*3.4f,sidestep_b=next-side*3.4f;
+        if(!collides_with_building(sidestep_a))next=sidestep_a;
+        else if(!collides_with_building(sidestep_b))next=sidestep_b;
+        else police_speed_=std::max(0.0f,police_speed_-6.0f*dt);
+    }
+    if(!collides_with_building(next))police_position_=next;
+    const float new_dx=target.x-police_position_.x,new_dz=target.z-police_position_.z;
+    police_distance_=std::sqrt(new_dx*new_dx+new_dz*new_dz);
+    if(player_vehicle_occupied_&&police_distance_<4.6f&&std::abs(player_vehicle_speed_)<3.0f)
+        player_vehicle_speed_*=std::max(0.0f,1.0f-0.32f*dt);
+    police_siren_phase_+=dt*(police_distance_<55.0f?1.8f:1.1f);
+}
+
 const char* CityWorld::story_caption() const noexcept {
     if(cinematic_active()){
         if(intro_elapsed_<2.2f)return "NICO: OTRA MANANA EN EL BARRIO.";
