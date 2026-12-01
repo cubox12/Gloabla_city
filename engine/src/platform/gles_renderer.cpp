@@ -668,10 +668,14 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
     const int stage=static_cast<int>(world.mission_stage());
     const int time_minute=static_cast<int>(world.environment().time_of_day_hours*60.0f);
     const int weather=static_cast<int>(world.environment().weather);
+    const float cinematic_time=world.cinematic_time();
+    const int cinematic_phase=!world.cinematic_active()?-1:
+        (cinematic_time<2.2f?0:(cinematic_time<4.5f?1:(cinematic_time<6.8f?2:3)));
     if(hud_cached_width_!=width_||hud_cached_height_!=height_||
        hud_cached_distance_!=distance||hud_cached_complete_!=complete||hud_cached_stage_!=stage||
        hud_cached_story_beat_!=static_cast<int>(world.story_beat())||
-       hud_cached_minute_!=time_minute||hud_cached_weather_!=weather){
+       hud_cached_minute_!=time_minute||hud_cached_weather_!=weather||
+       hud_cached_cinematic_phase_!=cinematic_phase){
         hud_vertices_.clear();
         hud_vertices_.reserve(36000);
         auto add_vertex=[&](float px,float py,const Color&color){
@@ -754,6 +758,7 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
         hud_cached_distance_=distance;hud_cached_complete_=complete;hud_cached_stage_=stage;
         hud_cached_story_beat_=static_cast<int>(world.story_beat());
         hud_cached_minute_=time_minute;hud_cached_weather_=weather;
+        hud_cached_cinematic_phase_=cinematic_phase;
         hud_vertex_count_=static_cast<GLsizei>(hud_vertices_.size()/10U);
         glBindBuffer(GL_ARRAY_BUFFER,hud_vertex_buffer_);
         glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(hud_vertices_.size()*sizeof(float)),
@@ -1161,7 +1166,7 @@ void GlesRenderer::shutdown(){
     lighting_location_=-1;camera_position_location_=-1;
     sun_direction_location_=-1;sun_color_location_=-1;ambient_color_location_=-1;
     fog_color_location_=-1;sky_zenith_location_=-1;sky_horizon_location_=-1;
-    environment_location_=-1;atmosphere_location_=-1;fog_density_location_=-1;local_lights_location_=-1;shadow_mvp_location_=-1;
+    environment_location_=-1;atmosphere_location_=-1;fog_density_location_=-1;local_lights_location_=-1;shadow_mvp_location_=-1;hud_cached_cinematic_phase_=-1;
     shadow_map_location_=-1;shadows_enabled_location_=-1;dynamic_boxes_.clear();
     dynamic_vertices_.clear();hud_vertices_.clear();
     control_vertices_.clear();dynamic_buffer_capacity_bytes_=0;hud_vertex_count_=0;
