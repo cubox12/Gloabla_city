@@ -1,4 +1,6 @@
 #include "global_engine/world.hpp"
+#include "global_engine/navigation.hpp"
+#include "global_engine/animation.hpp"
 #include "global_engine/touch_controls.hpp"
 #include <cassert>
 #include <cmath>
@@ -8,6 +10,37 @@
 
 int main(){
     using namespace global_engine;
+
+    // A route starting inside an enterable room must leave through its real door.
+    const std::vector<NavigationObstacle> room_obstacles{{0.0f,10.0f,0.0f,10.0f,0}};
+    const std::vector<NavigationPortal> room_portals{{5.0f,0.0f,1.45f}};
+    std::vector<Vec3> door_path;
+    assert(CityNavigation::find_path({5.0f,0.0f,5.0f},{5.0f,0.0f,-5.0f},
+        room_obstacles,room_portals,door_path));
+    bool crossed_front_door=false;
+    for(std::size_t i=1;i<door_path.size();++i){
+        const Vec3&a=door_path[i-1U];const Vec3&b=door_path[i];
+        if((a.z>0.0f&&b.z<0.0f)||(a.z<0.0f&&b.z>0.0f)){
+            const float t=(0.0f-a.z)/(b.z-a.z);
+            const float crossing_x=a.x+(b.x-a.x)*t;
+            crossed_front_door=crossed_front_door||std::abs(crossing_x-5.0f)<1.45f;
+        }
+    }
+    assert(crossed_front_door);
+    std::vector<Vec3> blocked_door_path;
+    const std::vector<NavigationObstacle> closed_room{{0.0f,10.0f,0.0f,10.0f,-1}};
+    assert(!CityNavigation::find_path({5.0f,0.0f,5.0f},{5.0f,0.0f,-5.0f},
+        closed_room,{},blocked_door_path));
+
+    const HumanoidPose walk_pose=evaluate_humanoid_pose(AnimationClip::Walk,1.5707963f,1.0f);
+    const HumanoidPose run_pose=evaluate_humanoid_pose(AnimationClip::Run,1.5707963f,1.0f);
+    const HumanoidPose work_pose=evaluate_humanoid_pose(AnimationClip::Work,1.5707963f,1.0f);
+    const HumanoidPose sit_pose=evaluate_humanoid_pose(AnimationClip::Sit,1.5707963f,1.0f);
+    const HumanoidPose sleep_pose=evaluate_humanoid_pose(AnimationClip::Sleep,1.5707963f,1.0f);
+    assert(run_pose.left_hip_swing>walk_pose.left_hip_swing);
+    assert(work_pose.left_arm_swing!=0.0f&&work_pose.right_arm_swing!=0.0f);
+    assert(sit_pose.left_knee_bend>0.0f&&sit_pose.right_knee_bend>0.0f);
+    assert(sleep_pose.body_bob>0.0f);
     const VirtualStickLayout stick=virtual_stick_layout(2400,1080);
     assert(stick.radius>58.0f);
     assert(is_virtual_stick_touch(stick.center_x,stick.center_y,2400,1080));
