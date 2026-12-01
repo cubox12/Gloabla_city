@@ -399,7 +399,7 @@ bool GlesRenderer::initialize(){
         "in float vFogDepth;in float vViewHeight;uniform float uLightingEnabled;uniform vec3 uCameraPosition;"
         "uniform vec3 uSunDirection;uniform vec3 uSunColor;uniform vec3 uAmbientColor;"
         "uniform vec3 uFogColor;uniform vec3 uSkyZenith;uniform vec3 uSkyHorizon;"
-        "uniform vec4 uEnvironment;uniform float uFogDensity;"
+        "uniform vec4 uEnvironment;uniform float uFogDensity;uniform vec4 uLocalLights[8];"
         "uniform sampler2D uShadowMap;uniform float uShadowsEnabled;"
         "out vec4 outColor;"
         "float hash31(vec3 p){p=fract(p*0.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}"
@@ -455,6 +455,17 @@ bool GlesRenderer::initialize(){
         "vec3 ambient=uAmbientColor*mix(0.72,1.0,hemisphere);"
         "float wetSpec=asphalt*uEnvironment.z*0.34;"
         "vec3 lit=albedo*(ambient+uSunColor*diffuse*mix(0.38,1.0,shadow))+vec3(specular+wetSpec*pow(max(dot(N,H),0.0),28.0))*mix(0.50,1.0,shadow);"
+        "vec3 localLighting=vec3(0.0);"
+        "for(int i=0;i<8;++i){vec4 source=uLocalLights[i];if(source.w>0.001){"
+        "vec3 toLight=source.xyz-vWorldPosition;float d2=max(dot(toLight,toLight),0.01);"
+        "vec3 localDirection=toLight*inversesqrt(d2);"
+        "float attenuation=source.w/(1.0+0.055*d2+0.002*d2*d2);"
+        "float localDiffuse=max(dot(N,localDirection),0.0);"
+        "vec3 localHalf=normalize(localDirection+V);"
+        "float localSpec=pow(max(dot(N,localHalf),0.0),24.0);"
+        "localLighting+=albedo*vec3(1.0,0.72,0.43)*localDiffuse*attenuation*0.90;"
+        "localLighting+=vec3(1.0,0.76,0.52)*localSpec*attenuation*0.16;}}"
+        "lit+=localLighting;"
         "float fresnel=pow(1.0-max(dot(N,V),0.0),5.0)*glass;"
         "lit+=vec3(0.018,0.040,0.060)*fresnel;"
         "float warmSurface=smoothstep(0.10,0.28,albedo.r-albedo.b)*smoothstep(0.08,0.24,albedo.g-albedo.b);"
@@ -518,6 +529,7 @@ bool GlesRenderer::initialize(){
     sky_horizon_location_=glGetUniformLocation(program_,"uSkyHorizon");
     environment_location_=glGetUniformLocation(program_,"uEnvironment");
     fog_density_location_=glGetUniformLocation(program_,"uFogDensity");
+    local_lights_location_=glGetUniformLocation(program_,"uLocalLights");
     shadow_map_location_=glGetUniformLocation(program_,"uShadowMap");
     shadows_enabled_location_=glGetUniformLocation(program_,"uShadowsEnabled");
 
@@ -1025,6 +1037,44 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
             environment.wetness,environment.rain_intensity);
     if(fog_density_location_>=0)
         glUniform1f(fog_density_location_,environment.fog_density*0.14f);
+    if(local_lights_location_>=0){
+        struct LocalLight {float distance_squared;Vec3 position;};
+        std::array<LocalLight,8> nearest{};
+        for(LocalLight&candidate:nearest)candidate.distance_squared=1.0e12f;
+        const float night_factor=(1.0f-environment.daylight)*(1.0f-environment.daylight);
+        if(night_factor>0.002f){
+            for(const WorldChunk&chunk:chunks){
+                const float chunk_dx=chunk.center_x-player.x,chunk_dz=chunk.center_z-player.z;
+                if(chunk_dx*chunk_dx+chunk_dz*chunk_dz>92.0f*92.0f)continue;
+                for(const Box&box:chunk.high_detail_boxes){
+                    const bool street_lamp=std::abs(box.center.y-3.92f)<0.002f&&
+                        std::abs(box.half_extent.x-0.13f)<0.002f&&
+                        std::abs(box.half_extent.y-0.27f)<0.002f&&
+                        std::abs(box.color.r-0.91f)<0.002f&&std::abs(box.color.g-0.82f)<0.002f;
+                    const bool room_lamp=box.shape==GeometryShape::Ellipsoid&&
+                        std::abs(box.center.y-2.20f)<0.002f&&
+                        std::abs(box.color.r-0.96f)<0.002f&&std::abs(box.color.g-0.70f)<0.002f;
+                    if(!street_lamp&&!room_lamp)continue;
+                    const float dx=box.center.x-player.x,dz=box.center.z-player.z;
+                    const float distance_squared=dx*dx+dz*dz;
+                    std::size_t farthest=0;
+                    for(std::size_t i=1;i<nearest.size();++i)
+                        if(nearest[i].distance_squared>nearest[farthest].distance_squared)farthest=i;
+                    if(distance_squared<nearest[farthest].distance_squared)
+                        nearest[farthest]={distance_squared,box.center};
+                }
+            }
+        }
+        std::array<float,32> local_light_data{};
+        for(std::size_t i=0;i<nearest.size();++i){
+            if(nearest[i].distance_squared>=1.0e11f)continue;
+            local_light_data[i*4U]=nearest[i].position.x;
+            local_light_data[i*4U+1U]=nearest[i].position.y;
+            local_light_data[i*4U+2U]=nearest[i].position.z;
+            local_light_data[i*4U+3U]=night_factor*2.8f;
+        }
+        glUniform4fv(local_lights_location_,8,local_light_data.data());
+    }
     if(shadows_enabled_location_>=0)
         glUniform1f(shadows_enabled_location_,shadows_active?1.0f:0.0f);
     if(shadow_map_location_>=0){
@@ -1081,7 +1131,7 @@ void GlesRenderer::shutdown(){
     lighting_location_=-1;camera_position_location_=-1;
     sun_direction_location_=-1;sun_color_location_=-1;ambient_color_location_=-1;
     fog_color_location_=-1;sky_zenith_location_=-1;sky_horizon_location_=-1;
-    environment_location_=-1;fog_density_location_=-1;shadow_mvp_location_=-1;
+    environment_location_=-1;fog_density_location_=-1;local_lights_location_=-1;shadow_mvp_location_=-1;
     shadow_map_location_=-1;shadows_enabled_location_=-1;dynamic_boxes_.clear();
     dynamic_vertices_.clear();hud_vertices_.clear();
     control_vertices_.clear();dynamic_buffer_capacity_bytes_=0;hud_vertex_count_=0;
