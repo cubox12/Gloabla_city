@@ -164,6 +164,9 @@ int main(){
     };
     walk_to(true,door.x);
     walk_to(false,door.z+3.0f);
+    // A resident may greet Nico while he approaches; finish the existing exchange first.
+    for(int settle=0;settle<700&&interior_world.dialogue_active();++settle)
+        interior_world.update(1.0f/60.0f,{0,0});
     assert(interior_world.player_inside_interior());
     assert(!interior_world.player_intersects_building());
     assert(interior_world.interaction_prompt()==std::string("USAR MOBILIARIO"));
