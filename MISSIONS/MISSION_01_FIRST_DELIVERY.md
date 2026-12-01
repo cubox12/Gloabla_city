@@ -2,7 +2,7 @@
 
 **Estado:** capítulo jugable en el motor nativo  
 **Personajes:** Nico, Mara, contacto anónimo y radio sin identificar  
-**Estructura:** cuatro objetivos conectados; el capítulo solo termina al llegar al refugio.
+**Estructura:** cinco objetivos conectados; el capítulo termina después de recuperar el transmisor del mercado.
 
 ## Apertura
 
@@ -29,6 +29,10 @@ Nico debe llegar al almacén del sector industrial, en **(288, -192)**, y recupe
 
 El destino final está en la zona residencial del sur, en **(128, 256)**. Nico debe llegar a la entrada marcada. La escena termina con la respuesta de Mara: el refugio es seguro, al menos por ahora.
 
+## Misión 5 — Señal en el mercado
+
+Mara revela que falta recuperar un transmisor antes de poder desaparecer de la ciudad. Nico cruza hasta el mercado del norte, en **(32, -320)**. El receptor aparece junto a la plaza comercial, bajo la cubierta del mercado. Al recogerlo, el transmisor permanece visible sobre el hombro de Nico y el capítulo queda completado.
+
 ## Cambios de ciudad que afectan a la historia
 
 - **Centro:** edificios altos y fachadas de vidrio y concreto, con una torre de antena que destaca sobre el skyline.
@@ -48,4 +52,4 @@ Los distritos se asignan por coordenadas, así que se mantienen reconocibles al 
 
 ## Límites actuales
 
-Los personajes y edificios siguen siendo geometría procedural low-poly; Mara tiene un modelo propio pero no una animación esquelética ni actuación de voz. El tráfico es una simulación ligera de carriles, no conducción libre ni una red completa de tráfico. El capítulo es una secuencia compacta de cuatro objetivos, todavía no un editor general de misiones.
+Los personajes y edificios siguen siendo geometría procedural low-poly; Mara y Tavo tienen siluetas y accesorios propios, pero todavía no cuentan con animación esquelética ni actuación de voz. El tráfico es una simulación ligera de carriles, no conducción libre ni una red completa de tráfico. El capítulo es una secuencia compacta de cuatro objetivos, todavía no un editor general de misiones.
