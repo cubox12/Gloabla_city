@@ -16,7 +16,7 @@ constexpr float kAcceleration=22.0f;
 constexpr int kChunkRadius=2;
 constexpr int kChunksPerAxis=64;
 constexpr float kMissionCompleteRadius=4.25f;
-constexpr std::size_t kDynamicBoxCount=400;
+constexpr std::size_t kDynamicBoxCount=480;
 float clamp_input(float v) noexcept { return std::max(-1.0f,std::min(1.0f,v)); }
 bool overlap(float a0,float a1,float b0,float b1) noexcept { return a0<b1&&a1>b0; }
 std::uint32_t hash_cell(int x,int z,int salt) noexcept {
@@ -26,6 +26,17 @@ std::uint32_t hash_cell(int x,int z,int salt) noexcept {
     h^=h>>13U;h*=0x85ebca6bU;h^=h>>16U;return h;
 }
 float unit_random(std::uint32_t h) noexcept { return static_cast<float>(h&0x00ffffffU)/16777215.0f; }
+
+int district_for_chunk(int cx,int cz) noexcept {
+    // Macro-zones are spatially coherent: they remain recognizable as the player
+    // crosses chunk boundaries instead of changing facade style every few metres.
+    if(std::abs(cx)<=2&&std::abs(cz)<=2)return 0;       // downtown
+    if(cx>=4&&std::abs(cz)<=8)return 1;                 // industrial east
+    if(cx<=-4&&std::abs(cz)<=8)return 2;                // old quarter west
+    if(cz>=4)return 3;                                  // residential south
+    if(cz<=-4)return 4;                                 // market / north avenue
+    return 5;                                           // outer mixed district
+}
 
 void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants,
                       const Vec3& forward,float phase,float intensity,bool detailed_face=false,
@@ -197,6 +208,8 @@ CityWorld::CityWorld(){reset();}
 
 WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
     WorldChunk chunk;chunk.x=cx;chunk.z=cz;
+    const int district=district_for_chunk(cx,cz);
+    chunk.district_style=static_cast<std::uint8_t>(district);
     // Reserve for the worst facade/window pattern plus road markings and street furniture.
     chunk.high_detail_boxes.reserve(1024);
     chunk.low_detail_boxes.reserve(256);
@@ -208,13 +221,20 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
         if(low)chunk.low_detail_boxes.push_back(b);
     };
 
-    // Grass lots, asphalt, raised sidewalks and dashed center markings.
-    add({{chunk.center_x,-0.18f,chunk.center_z},{32,0.18f,32},{0.30f,0.42f,0.29f,1},false},true);
+    // Each macro-district gets its own ground tone; the street grid is a guide,
+    // not a repeated green tile pasted under every building.
+    const Color ground_colors[]={{0.29f,0.32f,0.34f,1},{0.30f,0.29f,0.25f,1},
+        {0.39f,0.32f,0.27f,1},{0.25f,0.38f,0.27f,1},{0.35f,0.34f,0.29f,1},
+        {0.34f,0.39f,0.31f,1}};
+    const Color asphalt=district==2?Color{0.19f,0.18f,0.17f,1}:
+        (district==1?Color{0.13f,0.15f,0.16f,1}:Color{0.16f,0.18f,0.19f,1});
+    // Roads remain connected, but paving and street furniture reflect the district.
+    add({{chunk.center_x,-0.18f,chunk.center_z},{32,0.18f,32},ground_colors[district],false},true);
     for(int lane=0;lane<2;++lane){
         const float x=ox+static_cast<float>(lane)*32.0f;
         const float z=oz+static_cast<float>(lane)*32.0f;
-        add({{x,0.015f,chunk.center_z},{4.0f,0.035f,32},{0.16f,0.18f,0.19f,1},false},true);
-        add({{chunk.center_x,0.015f,z},{32,0.035f,4.0f},{0.16f,0.18f,0.19f,1},false},true);
+        add({{x,0.015f,chunk.center_z},{4.0f,0.035f,32},asphalt,false},true);
+        add({{chunk.center_x,0.015f,z},{32,0.035f,4.0f},asphalt,false},true);
         for(float side:{-1.0f,1.0f}){
             add({{x+side*5.2f,0.055f,chunk.center_z},{1.0f,0.07f,32},{0.62f,0.62f,0.57f,1},false},true);
             add({{chunk.center_x,0.055f,z+side*5.2f},{32,0.07f,1.0f},{0.62f,0.62f,0.57f,1},false},true);
@@ -244,10 +264,22 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
         }
     }
 
-    const Color facades[]={{0.69f,0.58f,0.45f,1},{0.47f,0.56f,0.55f,1},
-        {0.74f,0.65f,0.52f,1},{0.45f,0.52f,0.61f,1},{0.62f,0.48f,0.38f,1}};
-    const Color facade_accents[]={{0.44f,0.21f,0.16f,1},{0.12f,0.31f,0.36f,1},
-        {0.58f,0.37f,0.16f,1},{0.20f,0.31f,0.23f,1}};
+    const Color facades[6][5]={
+        {{0.52f,0.60f,0.66f,1},{0.39f,0.48f,0.55f,1},{0.68f,0.65f,0.58f,1},{0.34f,0.43f,0.50f,1},{0.57f,0.61f,0.64f,1}},
+        {{0.39f,0.43f,0.41f,1},{0.48f,0.46f,0.39f,1},{0.32f,0.38f,0.39f,1},{0.55f,0.50f,0.41f,1},{0.38f,0.35f,0.31f,1}},
+        {{0.72f,0.52f,0.39f,1},{0.58f,0.39f,0.29f,1},{0.78f,0.65f,0.49f,1},{0.47f,0.53f,0.49f,1},{0.67f,0.59f,0.49f,1}},
+        {{0.56f,0.61f,0.49f,1},{0.73f,0.66f,0.52f,1},{0.47f,0.58f,0.55f,1},{0.74f,0.57f,0.48f,1},{0.47f,0.52f,0.60f,1}},
+        {{0.70f,0.56f,0.41f,1},{0.49f,0.59f,0.61f,1},{0.65f,0.63f,0.54f,1},{0.42f,0.50f,0.58f,1},{0.66f,0.48f,0.37f,1}},
+        {{0.68f,0.58f,0.45f,1},{0.47f,0.56f,0.55f,1},{0.74f,0.65f,0.52f,1},{0.45f,0.52f,0.61f,1},{0.62f,0.48f,0.38f,1}}
+    };
+    const Color facade_accents[6][4]={
+        {{0.18f,0.35f,0.48f,1},{0.23f,0.29f,0.35f,1},{0.55f,0.39f,0.20f,1},{0.25f,0.40f,0.48f,1}},
+        {{0.73f,0.39f,0.16f,1},{0.20f,0.27f,0.27f,1},{0.61f,0.50f,0.30f,1},{0.36f,0.42f,0.40f,1}},
+        {{0.61f,0.24f,0.17f,1},{0.16f,0.34f,0.36f,1},{0.67f,0.46f,0.23f,1},{0.31f,0.38f,0.28f,1}},
+        {{0.42f,0.27f,0.19f,1},{0.19f,0.37f,0.30f,1},{0.68f,0.52f,0.25f,1},{0.30f,0.41f,0.44f,1}},
+        {{0.50f,0.24f,0.18f,1},{0.19f,0.34f,0.42f,1},{0.71f,0.48f,0.20f,1},{0.25f,0.35f,0.27f,1}},
+        {{0.44f,0.21f,0.16f,1},{0.12f,0.31f,0.36f,1},{0.58f,0.37f,0.16f,1},{0.20f,0.31f,0.23f,1}}
+    };
     const Color bark{0.28f,0.18f,0.12f,1};
     const Color leaf_a{0.13f,0.31f,0.18f,1};
     const Color leaf_b{0.19f,0.39f,0.22f,1};
@@ -305,13 +337,26 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
     for(int bx=0;bx<2;++bx)for(int bz=0;bz<2;++bz){
         const int gx=cx*2+bx,gz=cz*2+bz;
         const std::uint32_t seed=hash_cell(gx,gz,17);
-        const float x=ox+16.0f+static_cast<float>(bx)*32.0f;
-        const float z=oz+16.0f+static_cast<float>(bz)*32.0f;
-        const float w=6.4f+unit_random(seed)*1.1f;
-        const float d=6.3f+unit_random(seed^0x1234U)*1.2f;
-        const float h=10.0f+unit_random(seed^0x9abcU)*22.0f;
-        const unsigned style=seed&3U;
-        const Color facade=facades[seed%5U];
+        const float lot_jitter_x=(unit_random(seed^0x88U)-0.5f)*2.8f;
+        const float lot_jitter_z=(unit_random(seed^0x55U)-0.5f)*2.8f;
+        const float x=ox+16.0f+static_cast<float>(bx)*32.0f+lot_jitter_x;
+        const float z=oz+16.0f+static_cast<float>(bz)*32.0f+lot_jitter_z;
+        const float width_roll=unit_random(seed^0x71U);
+        const float depth_roll=unit_random(seed^0x39U);
+        const float w=(district==1?7.0f:5.9f)+width_roll*(district==1?1.4f:1.6f);
+        const float d=(district==1?7.1f:5.8f)+depth_roll*(district==1?1.3f:1.7f);
+        const float height_roll=unit_random(seed^0x9abcU);
+        float h=10.0f+height_roll*18.0f;
+        switch(district){
+            case 0:h=21.0f+height_roll*27.0f;break;
+            case 1:h=7.5f+height_roll*10.5f;break;
+            case 2:h=7.0f+height_roll*12.0f;break;
+            case 3:h=9.0f+height_roll*15.0f;break;
+            case 4:h=12.0f+height_roll*17.0f;break;
+            default:break;
+        }
+        const unsigned style=(seed^(static_cast<unsigned>(district)*0x35U))&3U;
+        const Color facade=facades[district][seed%5U];
         const Color base_color{facade.r*0.88f,facade.g*0.88f,facade.b*0.88f,1};
         const Color trim{0.82f,0.79f,0.72f,1};
         const Color glass{0.18f,0.34f,0.43f,1};
@@ -322,7 +367,7 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
         // and a slightly inset tower so every building has a more natural skyline.
         const Box building{{x,h*0.5f,z},{w,h*0.5f,d},facade,true};
         chunk.collision_boxes.push_back(building);
-        const float podium_height=3.35f;
+        const float podium_height=district==0?4.2f:(district==1?2.8f:(district==2?2.45f:3.2f));
         Box podium{{x,podium_height*0.5f,z},{w,podium_height*0.5f,d},base_color,false};
         podium.shape=GeometryShape::SoftBox;
         add(podium,true);
@@ -360,7 +405,7 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
                 base_color,false},false);
         }
         // Slim colored facade fins give each building a recognizable rhythm.
-        const Color accent=facade_accents[(seed>>5U)&3U];
+        const Color accent=facade_accents[district][(seed>>5U)&3U];
         for(float side:{-1.0f,1.0f})
             add({{upper_x+side*(upper_w-0.22f),podium_height+upper_height*0.52f,
                     upper_z-upper_d-0.075f},
@@ -379,6 +424,41 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
             const float stripe_x=x+(static_cast<float>(stripe)-1.5f)*0.72f;
             add({{stripe_x,2.83f,z-d-0.44f},{0.18f,0.095f,0.44f},
                 {0.82f,0.78f,0.68f,1},false},false);
+        }
+        // District-specific ground floors stop every block from reading as the
+        // same generic shop: shutters, old-town cornices and residential planters.
+        if(district==1){
+            const Color shutter{0.19f,0.23f,0.24f,1};
+            add({{x,1.42f,z-d-0.16f},{2.45f,1.02f,0.065f},shutter,false},false);
+            add({{x,2.52f,z-d-0.20f},{2.62f,0.09f,0.10f},{0.80f,0.47f,0.18f,1},false},false);
+            for(int rib=0;rib<7;++rib)
+                add({{x-2.08f+static_cast<float>(rib)*0.69f,1.42f,z-d-0.235f},
+                    {0.025f,0.86f,0.018f},{0.36f,0.41f,0.40f,1},false},false);
+            Box exhaust{{x+w*0.55f,h+0.68f,z+d*0.42f},{0.22f,0.64f,0.22f},
+                {0.31f,0.36f,0.36f,1},false};
+            exhaust.shape=GeometryShape::Cylinder;add(exhaust,false);
+        }else if(district==2){
+            add({{x,3.82f,z-d-0.13f},{w+0.08f,0.095f,0.09f},
+                {0.86f,0.74f,0.57f,1},false},false);
+            add({{x,2.70f,z-d-0.53f},{1.72f,0.12f,0.42f},
+                {0.59f,0.24f,0.16f,1},false},false);
+            add({{x,2.43f,z-d-0.55f},{1.58f,0.045f,0.38f},
+                {0.83f,0.72f,0.58f,1},false},false);
+        }else if(district==3){
+            add({{x,0.47f,z-d-0.18f},{1.12f,0.20f,0.24f},
+                {0.24f,0.35f,0.23f,1},false},false);
+            for(float side:{-1.0f,1.0f})
+                add({{x+side*1.02f,0.43f,z-d-0.18f},{0.06f,0.16f,0.24f},
+                    {0.46f,0.29f,0.18f,1},false},false);
+        }else if(district==4){
+            add({{x,2.92f,z-d-0.60f},{1.82f,0.16f,0.48f},
+                {0.75f,0.45f,0.18f,1},false},false);
+            for(int stripe=0;stripe<5;++stripe)
+                add({{x-1.42f+static_cast<float>(stripe)*0.71f,2.93f,z-d-0.63f},
+                    {0.12f,0.17f,0.49f},{0.88f,0.80f,0.65f,1},false},false);
+        }else if(district==0){
+            add({{x,5.12f,z-d-0.12f},{w-0.12f,0.075f,0.06f},
+                {0.70f,0.75f,0.78f,1},false},false);
         }
 
         // Recessed windows use one compact pane per opening to keep the mobile mesh budget small.
@@ -488,7 +568,7 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
 void CityWorld::reset(){
     player_position_={};player_velocity_={};player_facing_={0.0f,0.0f,-1.0f};
     player_animation_phase_=0.0f;npc_elapsed_=0.0f;
-    story_beat_=0;story_line_timer_=0.0f;
+    story_beat_=0;story_line_timer_=0.0f;package_delivered_=false;
     vehicle_position_={96.0f,0.0f,-6.0f};
     mission_target_=vehicle_position_;
     mission_distance_=std::sqrt(mission_target_.x*mission_target_.x+
@@ -709,24 +789,41 @@ const char* CityWorld::story_caption() const noexcept {
         case 6:return "MARA: ESE SOBRE NO ERA PARA MI.";
         case 7:return "RADIO: NICO, SAL DE AHI.";
         case 8:return "RADIO: SENAL PERDIDA.";
+        case 9:return "MARA: PASO VIEJO. VEN SOLO.";
+        case 10:return "MARA: EL SOBRE ERA UN CEBO.";
+        case 11:return "NICO: BUSCARE LA CAJA NEGRA.";
+        case 12:return "RADIO: CIERRAN EL DISTRITO.";
+        case 13:return "MARA: EL REFUGIO ESTA AL FINAL.";
+        case 14:return "NICO: ESTA VEZ, NOS VAMOS.";
         default:return "NICO: DEBO DOS MESES DE RENTA.";
     }
 }
 const char* CityWorld::mission_instruction() const noexcept {
-    if(mission_stage_==MissionStage::FindVehicle)
-        return "AUTO AZUL: RECOGE EL SOBRE.";
-    if(mission_stage_==MissionStage::Completed)
-        return "PAQUETE DEJADO. ESPERA A MARA.";
-    return mission_distance_<=9.0f?
-        "JUNTO A LA PERSIANA METALICA.":
-        "PUERTA VERDE: DEJA EL PAQUETE.";
+    switch(mission_stage_){
+        case MissionStage::FindVehicle:return "AUTO AZUL: RECOGE EL SOBRE.";
+        case MissionStage::DeliverPackage:
+            return mission_distance_<=9.0f?"JUNTO A LA PERSIANA METALICA.":"PUERTA VERDE: DEJA EL PAQUETE.";
+        case MissionStage::DeliveryAftermath:return "ESPERA. ALGO NO CUADRA.";
+        case MissionStage::MeetMara:return "PASO VIEJO: ENCUENTRA A MARA.";
+        case MissionStage::RecoverEvidence:return "ALMACEN: RECUPERA LA CAJA NEGRA.";
+        case MissionStage::ReachSafehouse:return "REFUGIO: LLEGA A LA CASA SEGURA.";
+        default:return "CAPITULO 01 COMPLETADO.";
+    }
 }
 
 bool CityWorld::collides_with_building(const Vec3&p)const noexcept{
-    for(const WorldChunk& c:active_chunks_)for(const Box& b:c.collision_boxes){
+    // Only the current and adjacent chunks can intersect a player-sized body.
+    // The city streaming window may contain 100 buildings, but collision work
+    // normally drops to the 4-36 footprints around the player.
+    const int pcx=static_cast<int>(std::floor(p.x/kChunkSize));
+    const int pcz=static_cast<int>(std::floor(p.z/kChunkSize));
+    for(const WorldChunk& c:active_chunks_){
+        if(std::abs(c.x-pcx)>1||std::abs(c.z-pcz)>1)continue;
+        for(const Box& b:c.collision_boxes){
         if(!overlap(p.x-kPlayerRadius,p.x+kPlayerRadius,b.center.x-b.half_extent.x,b.center.x+b.half_extent.x))continue;
         if(!overlap(p.z-kPlayerRadius,p.z+kPlayerRadius,b.center.z-b.half_extent.z,b.center.z+b.half_extent.z))continue;
         if(overlap(p.y,p.y+kPlayerHeight,b.center.y-b.half_extent.y,b.center.y+b.half_extent.y))return true;
+        }
     }
     return false;
 }
@@ -777,28 +874,41 @@ void CityWorld::update(float delta,const InputState&input){
         mission_stage_=MissionStage::DeliverPackage;
         story_beat_=2;story_line_timer_=0.0f;
         mission_target_={176.0f,0.0f,-59.0f};
-        mdx=player_position_.x-mission_target_.x;
-        mdz=player_position_.z-mission_target_.z;
-        mission_distance_=std::sqrt(mdx*mdx+mdz*mdz);
-    }
-    if(mission_stage_==MissionStage::DeliverPackage&&story_beat_==2&&mission_distance_<=24.0f)
-        story_beat_=3;
-    if(mission_stage_==MissionStage::DeliverPackage&&story_beat_==3&&mission_distance_<=9.0f)
-        story_beat_=4;
-    if(mission_stage_==MissionStage::DeliverPackage&&mission_distance_<=kMissionCompleteRadius){
+    }else if(mission_stage_==MissionStage::DeliverPackage&&mission_distance_<=kMissionCompleteRadius){
+        mission_stage_=MissionStage::DeliveryAftermath;
+        package_delivered_=true;
+        story_beat_=5;story_line_timer_=0.0f;
+    }else if(mission_stage_==MissionStage::MeetMara&&mission_distance_<=kMissionCompleteRadius){
+        mission_stage_=MissionStage::RecoverEvidence;
+        mission_target_={256.0f,0.0f,-192.0f};
+        story_beat_=10;story_line_timer_=0.0f;
+    }else if(mission_stage_==MissionStage::RecoverEvidence&&mission_distance_<=kMissionCompleteRadius){
+        mission_stage_=MissionStage::ReachSafehouse;
+        mission_target_={128.0f,0.0f,256.0f};
+        story_beat_=12;story_line_timer_=0.0f;
+    }else if(mission_stage_==MissionStage::ReachSafehouse&&mission_distance_<=kMissionCompleteRadius){
         mission_stage_=MissionStage::Completed;
         mission_state_=MissionState::Completed;
-        story_beat_=5;
-        story_line_timer_=0.0f;
+        story_beat_=14;story_line_timer_=0.0f;
     }
-    // Pace the closing radio exchange so each revelation has time to land.
-    if(story_beat_>=5&&story_beat_<8){
+    // Timed radio exchanges move the story forward without skipping objectives.
+    if((story_beat_>=5&&story_beat_<=7)||story_beat_==8||
+       story_beat_==10||story_beat_==12){
         story_line_timer_+=dt;
         if(story_line_timer_>=3.7f){
-            ++story_beat_;
             story_line_timer_=0.0f;
+            if(story_beat_==8){
+                mission_stage_=MissionStage::MeetMara;
+                mission_target_={-256.0f,0.0f,-96.0f};
+                story_beat_=9;
+            }else{
+                ++story_beat_;
+            }
         }
     }
+    mdx=player_position_.x-mission_target_.x;
+    mdz=player_position_.z-mission_target_.z;
+    mission_distance_=std::sqrt(mdx*mdx+mdz*mdz);
 }
 void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
     const float player_speed=std::sqrt(player_velocity_.x*player_velocity_.x+
@@ -851,6 +961,35 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         append_humanoid(out,npc.position,shirt,pants,npc.facing,
             npc.animation_phase,intensity,true,npc_skin[i],npc_hair[i],
             static_cast<int>((i+1U)%5U));
+    }
+
+    // Story characters and mission props appear only during the matching objective.
+    // Their geometry is streamed through the same dynamic VBO as the ambient crowd.
+    if(mission_stage_==MissionStage::MeetMara){
+        const Vec3 mara{mission_target_.x+5.2f,0.0f,mission_target_.z};
+        const float dx=player_position_.x-mara.x,dz=player_position_.z-mara.z;
+        const float distance=std::sqrt(dx*dx+dz*dz);
+        const Vec3 facing=distance>1.0e-3f?Vec3{dx/distance,0.0f,dz/distance}:Vec3{0,0,1};
+        contact_shadow(mara,0.43f,0.34f,0.30f);
+        append_humanoid(out,mara,{0.46f,0.15f,0.19f,1},{0.13f,0.15f,0.18f,1},
+            facing,npc_elapsed_*0.8f,0.04f,true,{0.64f,0.43f,0.32f,1},
+            {0.045f,0.034f,0.028f,1},0);
+    }else if(mission_stage_==MissionStage::RecoverEvidence){
+        const Vec3 case_pos=mission_target_+Vec3{1.35f,0.30f,0.45f};
+        Box case_body{case_pos,{0.56f,0.30f,0.36f},{0.055f,0.075f,0.085f,1},false};
+        case_body.shape=GeometryShape::SoftBox;out.push_back(case_body);
+        out.push_back({case_pos+Vec3{0,0.18f,0},{0.46f,0.035f,0.025f},
+            {0.12f,0.72f,0.77f,1},false});
+        out.push_back({case_pos+Vec3{0.0f,0.0f,0.38f},{0.15f,0.07f,0.025f},
+            {0.66f,0.71f,0.69f,1},false});
+    }else if(mission_stage_==MissionStage::ReachSafehouse){
+        const Vec3 entry=mission_target_+Vec3{5.3f,0.0f,0.0f};
+        out.push_back({entry+Vec3{0,1.05f,0},{0.78f,1.0f,0.10f},
+            {0.07f,0.13f,0.12f,1},false});
+        out.push_back({entry+Vec3{0,1.05f,-0.115f},{0.64f,0.86f,0.035f},
+            {0.12f,0.28f,0.24f,1},false});
+        out.push_back({entry+Vec3{0,2.20f,-0.12f},{0.15f,0.14f,0.13f},
+            {0.92f,0.67f,0.29f,1},false});
     }
 
     // Traffic uses compact, axis-aligned mesh parts and one shared silhouette.
@@ -964,8 +1103,8 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
     Box locator{{door_x,2.56f+0.10f*pulse,door_z},{0.10f,0.13f,0.10f},beacon,false};
     locator.shape=GeometryShape::Ellipsoid;
     out.push_back(locator);
-    if(delivered)
-        draw_parcel({door_x-0.32f,0.48f,door_z},true);
+    if(package_delivered_)
+        draw_parcel({175.68f,0.48f,-55.25f},true);
 }
 void CityWorld::gather_dynamic_draw_boxes(std::vector<Box>&out)const{
     out.clear();
