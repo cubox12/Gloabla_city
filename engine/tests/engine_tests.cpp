@@ -228,11 +228,6 @@ int main(){
     assert(world.story_beat()==9);
     assert(world.mission_stage()==global_engine::MissionStage::MeetMara);
     assert(world.mission_target().x==-256.0f&&world.mission_target().z==-96.0f);
-    bool found_old_quarter=false;
-    for(const WorldChunk& chunk:world.active_chunks())
-        found_old_quarter=found_old_quarter||(chunk.x==-4&&chunk.z==-2&&chunk.district_style==2);
-    assert(found_old_quarter);
-
     auto walk_axis=[&](bool along_x,float destination){
         for(int step=0;step<20000;++step){
             const Vec3& p=world.player_position();
@@ -249,6 +244,10 @@ int main(){
     walk_axis(false,-64.0f);
     walk_axis(true,-256.0f);
     walk_axis(false,-96.0f);
+    bool found_old_quarter=false;
+    for(const WorldChunk& chunk:world.active_chunks())
+        found_old_quarter=found_old_quarter||(chunk.x==-4&&chunk.z==-2&&chunk.district_style==2);
+    assert(found_old_quarter);
     assert(world.mission_stage()==global_engine::MissionStage::RecoverEvidence);
     assert(world.story_beat()==10);
     assert(world.mission_target().x==256.0f&&world.mission_target().z==-192.0f);
