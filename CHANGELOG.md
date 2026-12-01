@@ -69,3 +69,15 @@
 - Reduces tapered character mesh tessellation to control mobile vertex and VBO memory growth.
 - Tests portal-only navigation, closed-door blocking, animation pose channels, interior traversal and NPC building visits.
 - Documents current limits: no city-wide persistent path service, authored texture atlases, screen-space reflections, per-point-light shadow maps or fully skinned character assets yet.
+
+
+## Neighborhood life, opening cinematic and dynamic atmosphere
+
+- Assigns Nico a persistent starter home and marks its entrance with a mailbox, house number and doormat.
+- Adds an opening three-shot camera sequence with captions, letterbox bars, a synthesized neighborhood/siren bed and movement-to-skip control.
+- Gives pedestrians lightweight focus/memory slots for the player, home, workplace, shops, weather, traffic and other residents; repeated proximity builds familiarity and social encounters create simple reciprocal bonds.
+- Improves the 24-hour solar transition and adds sun azimuth, temperature, humidity, visibility, wind direction/speed, gusting rain and delayed thunder state.
+- Tilts rain streaks with wind, adds temperature/weather to the HUD and wind-ripple distortion to wet-road sky reflections.
+- Adds procedural wind/rain/city ambience, opening atmosphere and thunder audio; local nighttime lights now also consider dynamic vehicle headlamps.
+- Extends native tests for home assignment, cinematic locking/skipping, climate awareness and simple NPC/player familiarity.
+- Keeps clear limitations: no advanced dialogue or economic simulation, no authored audio recordings, no screen-space reflections and no per-light shadow maps.
