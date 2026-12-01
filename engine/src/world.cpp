@@ -1516,6 +1516,9 @@ bool CityWorld::collides_with_building(const Vec3&p)const noexcept{
 void CityWorld::update(float delta,const InputState&input){
     const float dt=std::max(0.0f,std::min(delta,0.05f));npc_elapsed_+=dt;
     update_environment(dt);
+    // Any deliberate movement input dismisses the opening sequence immediately.
+    if(cinematic_active()&&std::abs(input.move_x)+std::abs(input.move_z)>0.12f)
+        intro_elapsed_=9.0f;
     float ix=cinematic_active()?0.0f:clamp_input(input.move_x);
     float iz=cinematic_active()?0.0f:clamp_input(input.move_z);
     const float len=std::sqrt(ix*ix+iz*iz);if(len>1.0f){ix/=len;iz/=len;}
