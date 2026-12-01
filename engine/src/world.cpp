@@ -465,21 +465,21 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
         const Color frame{0.12f,0.16f,0.15f,1};
         const Color shutter{0.16f,0.25f,0.21f,1};
         const Color green_light{0.18f,0.74f,0.40f,1};
-        const float door_x=169.82f,door_z=-48.0f;
-        add({{door_x,1.12f,door_z},{0.055f,1.08f,1.02f},shutter,false},true);
-        add({{door_x-0.08f,1.12f,door_z-1.12f},{0.10f,1.16f,0.12f},frame,false},true);
-        add({{door_x-0.08f,1.12f,door_z+1.12f},{0.10f,1.16f,0.12f},frame,false},true);
-        add({{door_x-0.08f,2.27f,door_z},{0.10f,0.10f,1.23f},frame,false},true);
+        const float door_x=176.0f,door_z=-54.55f;
+        add({{door_x,1.12f,door_z},{1.02f,1.08f,0.055f},shutter,false},true);
+        add({{door_x-1.12f,1.12f,door_z-0.08f},{0.12f,1.16f,0.10f},frame,false},true);
+        add({{door_x+1.12f,1.12f,door_z-0.08f},{0.12f,1.16f,0.10f},frame,false},true);
+        add({{door_x,2.27f,door_z-0.08f},{1.23f,0.10f,0.10f},frame,false},true);
         for(int slat=0;slat<6;++slat)
-            add({{door_x-0.13f,0.44f+static_cast<float>(slat)*0.25f,door_z},
-                {0.018f,0.018f,0.94f},{0.28f,0.36f,0.31f,1},false},true);
-        add({{door_x-0.42f,2.52f,door_z},{0.62f,0.10f,1.55f},
+            add({{door_x,0.44f+static_cast<float>(slat)*0.25f,door_z-0.13f},
+                {0.94f,0.018f,0.018f},{0.28f,0.36f,0.31f,1},false},true);
+        add({{door_x,2.52f,door_z-0.47f},{1.55f,0.10f,0.62f},
             {0.10f,0.13f,0.12f,1},false},true);
-        add({{door_x-0.51f,2.72f,door_z},{0.045f,0.10f,0.64f},
+        add({{door_x,2.72f,door_z-0.62f},{0.64f,0.10f,0.045f},
             green_light,false},true);
-        add({{door_x-0.30f,0.20f,door_z},{0.48f,0.12f,1.16f},
+        add({{door_x,0.20f,door_z-0.53f},{1.16f,0.12f,0.48f},
             {0.33f,0.38f,0.32f,1},false},true);
-        add({{door_x-0.25f,2.91f,door_z-1.02f},{0.10f,0.16f,0.10f},
+        add({{door_x-0.98f,2.91f,door_z-0.10f},{0.10f,0.16f,0.10f},
             {0.92f,0.70f,0.34f,1},false},true);
     }
     return chunk;
@@ -776,7 +776,7 @@ void CityWorld::update(float delta,const InputState&input){
     if(mission_stage_==MissionStage::FindVehicle&&mission_distance_<=kMissionCompleteRadius){
         mission_stage_=MissionStage::DeliverPackage;
         story_beat_=2;story_line_timer_=0.0f;
-        mission_target_={166.5f,0.0f,-48.0f};
+        mission_target_={176.0f,0.0f,-59.0f};
         mdx=player_position_.x-mission_target_.x;
         mdz=player_position_.z-mission_target_.z;
         mission_distance_=std::sqrt(mdx*mdx+mdz*mdz);
@@ -955,8 +955,8 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
     const bool delivered=mission_stage_==MissionStage::Completed;
     const Color beacon=delivered?Color{0.22f,0.74f,0.34f,1}:Color{0.10f,0.72f,0.54f,1};
     const float pulse=0.5f+0.5f*std::sin(npc_elapsed_*3.2f);
-    const float door_x=mission_target_.x+2.55f;
-    const float door_z=mission_target_.z;
+    const float door_x=mission_target_.x;
+    const float door_z=mission_target_.z+3.75f;
     Box landing_pad{{door_x-0.18f,0.105f,door_z},{0.95f,0.025f,1.12f},
         {0.11f,0.22f,0.16f,1},false};
     landing_pad.shape=GeometryShape::SoftBox;
