@@ -262,6 +262,12 @@ int main(){
     for(const WorldChunk& chunk:world.active_chunks())
         found_old_quarter=found_old_quarter||(chunk.x==-4&&chunk.z==-2&&chunk.district_style==2);
     assert(found_old_quarter);
+    bool old_clock_tower=false;
+    for(const WorldChunk& chunk:world.active_chunks())if(chunk.x==-5&&chunk.z==-2)
+        for(const Box& box:chunk.high_detail_boxes)
+            old_clock_tower=old_clock_tower||(box.shape==GeometryShape::Ellipsoid&&
+                std::abs(box.color.r-0.88f)<1.0e-5f&&std::abs(box.color.g-0.82f)<1.0e-5f);
+    assert(old_clock_tower);
     assert(world.mission_stage()==global_engine::MissionStage::RecoverEvidence);
     assert(world.story_beat()==10);
     assert(world.mission_target().x==288.0f&&world.mission_target().z==-192.0f);
@@ -282,6 +288,12 @@ int main(){
     for(const WorldChunk& chunk:world.active_chunks())
         found_industrial=found_industrial||(chunk.x==4&&chunk.z==-3&&chunk.district_style==1);
     assert(found_industrial);
+    bool factory_stacks=false;
+    for(const WorldChunk& chunk:world.active_chunks())if(chunk.x==5&&chunk.z==-3)
+        for(const Box& box:chunk.high_detail_boxes)
+            factory_stacks=factory_stacks||(box.shape==GeometryShape::Cylinder&&
+                std::abs(box.color.r-0.27f)<1.0e-5f&&std::abs(box.color.g-0.31f)<1.0e-5f);
+    assert(factory_stacks);
     assert(world.mission_stage()==global_engine::MissionStage::ReachSafehouse);
     assert(world.story_beat()==12);
     std::vector<global_engine::Box> evidence_scene;
@@ -303,6 +315,12 @@ int main(){
     for(const WorldChunk& chunk:world.active_chunks())
         found_residential=found_residential||(chunk.x==2&&chunk.z==4&&chunk.district_style==3);
     assert(found_residential);
+    bool rooftop_garden=false;
+    for(const WorldChunk& chunk:world.active_chunks())if(chunk.x==2&&chunk.z==4)
+        for(const Box& box:chunk.high_detail_boxes)
+            rooftop_garden=rooftop_garden||(box.shape==GeometryShape::Foliage&&
+                std::abs(box.color.r-0.18f)<1.0e-5f&&std::abs(box.color.g-0.40f)<1.0e-5f);
+    assert(rooftop_garden);
     assert(world.mission_distance()<=4.25f);
     assert(!world.player_intersects_building());
 
