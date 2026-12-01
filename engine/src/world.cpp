@@ -386,7 +386,7 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
         const bool courtyard=(district==3&&bx==0&&bz==1&&
             ((lot_variant%7U)==0U||(cx==1&&cz==5)));
         const bool loading_yard=(district==1&&bx==1&&bz==0&&
-            (lot_variant%6U)==0U&&!(cx==4&&cz==-3));
+            ((lot_variant%6U)==0U||(cx==6&&cz==-3))&&!(cx==4&&cz==-3));
         const bool market_square=(district==4&&bx==0&&bz==0&&
             ((lot_variant%9U)==0U||(cx==0&&cz==-5)));
         if(courtyard){
