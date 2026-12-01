@@ -1,31 +1,51 @@
-# Misión 01 — Primer reparto
+# Capítulo 01 — La última ruta
 
-**Estado:** primera misión jugable del prototipo nativo  
-**Objetivo:** localizar el coche azul, recoger el paquete y llevarlo al punto de entrega.
+**Estado:** capítulo jugable en el motor nativo  
+**Personajes:** Nico, Mara, contacto anónimo y radio sin identificar  
+**Estructura:** cuatro objetivos conectados; el capítulo solo termina al llegar al refugio.
 
-## Inicio
-El jugador aparece en una avenida. El HUD muestra la distancia al coche azul y las instrucciones de la misión.
+## Apertura
 
-## Recorrido
-1. **Encuentra el vehículo:** está en (96, -6), con una baliza cian.
-2. **Recoge el paquete:** entra en un radio de 4.25 unidades del coche. El juego activa el paquete visible en la espalda del personaje y cambia el objetivo.
-3. **Entrega el paquete:** sigue la baliza cian hasta (160, -64). Al entrar en el radio de 4.25 unidades, la baliza se vuelve verde y la misión queda completada.
+Nico lleva dos meses sin pagar la renta. Una llamada anónima le ofrece dinero por un encargo sencillo: recoger un sobre en un coche azul y dejarlo en una puerta verde. La voz insiste en que no abra el paquete. La ciudad parece normal, pero las transmisiones de radio y los mensajes de Mara revelan que el reparto es una trampa.
 
-La recogida y la entrega se activan automáticamente al llegar a sus zonas; no hay botón contextual en esta versión.
+## Misión 1 — La última ruta
 
-## Controles táctiles
-- Joystick virtual abajo a la izquierda: mantener y arrastrar para caminar.
-- Arrastrar la mitad derecha: girar la cámara.
-- Sin zoom; distancia de cámara fija.
-- El juego se ejecuta en horizontal.
+1. Encuentra el coche azul en **(96, -6)**.
+2. Acércate para recoger el sobre sellado.
+3. Sigue el marcador hasta la persiana verde del barrio antiguo, en **(176, -59)**.
+4. Deja el paquete junto a la entrada. El objeto permanece en el escenario.
 
-## Contenido de esta versión
-- Ciudad procedural con carreteras, aceras, líneas viales, edificios low-poly, ventanas, azoteas, farolas y árboles.
-- Jugador con paquete visible durante la segunda fase y cinco peatones.
-- Coche azul de reparto, baliza que cambia de ubicación y color según el objetivo.
-- HUD con fases, distancia e instrucciones.
-- Sonidos originales sintetizados en tiempo real: pasos, recogida y entrega.
-- Streaming de sectores, LOD por distancia, frustum culling y buffers GPU persistentes.
+La conversación posterior revela que el sobre no era para Mara. Una advertencia llega por radio y la señal desaparece.
 
-## Límites conocidos
-Esta es una primera misión completa como bucle de búsqueda-recogida-entrega, no un juego terminado: todavía no hay conducción del coche, tráfico, diálogo, animaciones esqueléticas, minimapa, guardado, menú de pausa ni pruebas físicas en dispositivos Android. Los efectos de sonido están sintetizados y son básicos.
+## Misión 2 — El paso viejo
+
+Mara pide encontrarse con Nico en el paso viejo, en **(-256, -96)**. Al llegar, aparece en el lugar y explica que el sobre era un señuelo para identificar a quien lo recogiera. Le pide recuperar una prueba antes de que cierren el distrito.
+
+## Misión 3 — La caja negra
+
+Nico debe llegar al almacén del sector industrial, en **(256, -192)**, y recuperar la caja negra. El maletín aparece físicamente mientras el objetivo está activo. La radio avisa de que la policía está cerrando las calles.
+
+## Misión 4 — El refugio
+
+El destino final está en la zona residencial del sur, en **(128, 256)**. Nico debe llegar a la entrada marcada. La escena termina con la respuesta de Mara: el refugio es seguro, al menos por ahora.
+
+## Cambios de ciudad que afectan a la historia
+
+- **Centro:** edificios altos y fachadas de vidrio y concreto.
+- **Este industrial:** almacenes más anchos, cortinas metálicas y tubos de extracción.
+- **Oeste antiguo:** fachadas cálidas de poca altura, cornisas y marquesinas.
+- **Sur residencial:** edificios medianos y jardineras.
+- **Franja norte comercial:** toldos a rayas y locales.
+- **Anillo exterior:** mezcla de estilos y alturas.
+
+Los distritos se asignan por coordenadas, así que se mantienen reconocibles al volver a visitar una zona. Los objetivos se colocan en la cuadrícula vial para que los edificios no bloqueen el acceso.
+
+## Controles
+
+- Joystick virtual abajo a la izquierda para caminar.
+- Arrastrar la mitad derecha para girar la cámara.
+- Los objetivos se activan al acercarse; el HUD muestra la distancia y la instrucción siguiente.
+
+## Límites actuales
+
+Los personajes y edificios siguen siendo geometría procedural low-poly; Mara tiene un modelo propio pero no una animación esquelética ni actuación de voz. El tráfico es una simulación ligera de carriles, no conducción libre ni una red completa de tráfico. El capítulo es una secuencia compacta de cuatro objetivos, todavía no un editor general de misiones.
