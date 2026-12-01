@@ -42,7 +42,7 @@ Mara revela que falta recuperar un transmisor antes de poder desaparecer de la c
 - **Franja norte comercial:** toldos a rayas, locales y una cubierta de mercado reconocible.
 - **Anillo exterior:** mezcla de estilos y alturas.
 
-Los distritos se asignan por coordenadas, así que se mantienen reconocibles al volver a visitar una zona. Los objetivos se colocan en la cuadrícula vial para que los edificios no bloqueen el acceso.
+Algunas manzanas sustituyen edificios por patios residenciales con fuente, patios de carga con contenedores o plazas de puestos del mercado. Los distritos y estas parcelas se asignan por coordenadas, así que se mantienen reconocibles al volver a visitar una zona. Los objetivos se colocan en la cuadrícula vial para que los edificios no bloqueen el acceso.
 
 ## Controles
 
@@ -52,4 +52,4 @@ Los distritos se asignan por coordenadas, así que se mantienen reconocibles al 
 
 ## Límites actuales
 
-Los personajes y edificios siguen siendo geometría procedural low-poly; Mara y Tavo tienen siluetas y accesorios propios, pero todavía no cuentan con animación esquelética ni actuación de voz. El tráfico es una simulación ligera de carriles, no conducción libre ni una red completa de tráfico. El capítulo es una secuencia compacta de cuatro objetivos, todavía no un editor general de misiones.
+Los personajes y edificios siguen siendo geometría procedural low-poly; Mara y Tavo tienen siluetas y accesorios propios, pero todavía no cuentan con animación esquelética ni actuación de voz. El tráfico es una simulación ligera de carriles, no conducción libre ni una red completa de tráfico. El capítulo es una secuencia compacta de cinco objetivos, todavía no un editor general de misiones.
