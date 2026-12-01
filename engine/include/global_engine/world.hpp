@@ -71,6 +71,16 @@ public:
     bool ambient_npc_watching_player(std::size_t index) const noexcept {
         return ambient_npcs_[index % ambient_npcs_.size()].watching;
     }
+    std::size_t traffic_vehicle_count() const noexcept { return traffic_vehicles_.size(); }
+    const Vec3& traffic_vehicle_position(std::size_t index) const noexcept {
+        return traffic_vehicles_[index % traffic_vehicles_.size()].position;
+    }
+    float traffic_vehicle_speed(std::size_t index) const noexcept {
+        return traffic_vehicles_[index % traffic_vehicles_.size()].current_speed;
+    }
+    bool traffic_vehicle_braking(std::size_t index) const noexcept {
+        return traffic_vehicles_[index % traffic_vehicles_.size()].braking;
+    }
 private:
     struct AmbientNpc {
         Vec3 position{}, route_start{}, route_end{}, facing{0.0f,0.0f,1.0f};
@@ -80,6 +90,15 @@ private:
     };
     void initialize_ambient_npcs() noexcept;
     void update_ambient_npcs(float delta_seconds) noexcept;
+    struct TrafficVehicle {
+        Vec3 position{}, route_start{}, route_end{}, forward{0.0f,0.0f,1.0f};
+        Color color{0.70f,0.18f,0.12f,1.0f};
+        float cruise_speed{4.0f}, current_speed{0.0f}, pause_timer{0.0f};
+        int direction{1};
+        bool along_z{true}, braking{false};
+    };
+    void initialize_traffic_vehicles() noexcept;
+    void update_traffic_vehicles(float delta_seconds) noexcept;
     WorldChunk generate_chunk(int chunk_x, int chunk_z) const;
     void sync_chunks();
     bool collides_with_building(const Vec3& candidate) const noexcept;
@@ -98,6 +117,8 @@ private:
     MissionStage mission_stage_{MissionStage::FindVehicle};
     float npc_elapsed_{0.0f};
     std::array<AmbientNpc,5> ambient_npcs_{};
+    std::array<TrafficVehicle,3> traffic_vehicles_{};
+    Vec3 traffic_anchor_position_{};
     Vec3 npc_anchor_position_{};
     std::uint8_t story_beat_{0};
     float story_line_timer_{0.0f};
