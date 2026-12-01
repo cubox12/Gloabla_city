@@ -30,3 +30,10 @@
 - Added Mara as a dedicated story character, a recoverable evidence case, safehouse entrance dressing and persistent parcel placement.
 - Updated the HUD to show all chapter stages and optimized collision checks to skip distant chunks.
 - Expanded core tests to traverse the district-to-district mission route.
+
+## Chapter and city variation pass
+
+- Extended the chapter to five connected objectives, ending with a transmitter recovery in the northern market.
+- Added Mara's custom outfit/hair, Tavo at the warehouse, a carried evidence case and a persistent shoulder radio.
+- Added skyline landmarks and deterministic non-building parcels: residential courtyards, industrial loading yards and market stalls.
+- Preserved the streamed 5 x 5 chunk window and added route tests across the new districts.
