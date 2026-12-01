@@ -94,3 +94,11 @@ Se eleva la proporcion de edificios con planta baja amueblada y accesible a cerc
 Limitaciones: el dialogo sigue siendo corto y guionizado, no una conversacion libre; las voces dependen del motor TTS y los paquetes instalados en Android. Los objetos se representan con animaciones y props ligeros, no con fisica completa. La ciudad mantiene una simulacion de ocho residentes cercanos y no guarda rutinas persistentes fuera del area activa.
 
 - Street greetings stay out of the way of play: entering an interior or starting a furniture action closes the active exchange and clears its HUD caption.
+
+
+## Sandbox urbano: variedad, vehículos y búsqueda policial
+- La generación por lotes es determinista y ahora mezcla manzanas genéricas con parques de bolsillo, estacionamientos marcados con vehículos decorativos, obras con andamios/grúa, calles de casas adosadas y talleres/garajes. Las fachadas también varían en anchura, profundidad, altura por plantas y equipo de azotea (tinacos, HVAC, paneles solares y antenas). No se crean todos los tipos en todos los barrios: la mezcla depende del distrito y de la semilla espacial.
+- El coche azul de la misión se puede abordar con el botón de acción. Una vez dentro, el joystick izquierdo controla dirección y aceleración: arriba acelera, abajo frena y permite reversa, izquierda/derecha gira. El mismo botón permite salir.
+- Los coches de tráfico también se pueden robar con el botón de acción cuando están cerca. Robar uno activa un nivel de búsqueda (hasta 3); la primera respuesta es una patrulla con luces, sirena y persecución básica, que puede perder interés tras mantener suficiente distancia.
+- El manejo es arcade/procedural y la policía es una primera IA de persecución, no una simulación completa de GTA. Los vehículos comparten una geometría low-poly y colisión ligera para mantener el presupuesto móvil.
+- La ventana de streaming se conserva en 25 chunks; la ciudad no mantiene todo el mapa cargado en memoria.
