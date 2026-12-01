@@ -232,6 +232,49 @@ Vec3 Vec3::operator*(float s)const noexcept{return{x*s,y*s,z*s};}
 
 CityWorld::CityWorld(){reset();}
 
+const char* CityWorld::weather_name() const noexcept {
+    switch(environment_.weather){
+        case WeatherKind::Cloudy:return "NUBLADO";
+        case WeatherKind::Rain:return "LLUVIA";
+        case WeatherKind::Storm:return "TORMENTA";
+        case WeatherKind::Fog:return "NIEBLA";
+        default:return "DESPEJADO";
+    }
+}
+
+void CityWorld::update_environment(float dt) noexcept {
+    constexpr float hours_per_second=0.06f;
+    constexpr float pi=3.14159265358979323846f;
+    environment_.time_of_day_hours=std::fmod(environment_.time_of_day_hours+
+        dt*hours_per_second,24.0f);
+    const float solar=std::sin((environment_.time_of_day_hours-6.0f)*(pi/12.0f));
+    environment_.daylight=std::max(0.0f,std::min(1.0f,solar));
+
+    static constexpr float weather_durations[5]={65.0f,45.0f,65.0f,25.0f,35.0f};
+    weather_timer_+=dt;
+    if(weather_timer_>=weather_durations[weather_sequence_%5U]){
+        weather_timer_=0.0f;
+        weather_sequence_=(weather_sequence_+1U)%5U;
+        environment_.weather=static_cast<WeatherKind>(weather_sequence_);
+    }
+    float target_cloud=0.0f,target_rain=0.0f,target_fog=0.0045f;
+    switch(environment_.weather){
+        case WeatherKind::Cloudy:target_cloud=0.58f;target_fog=0.0065f;break;
+        case WeatherKind::Rain:target_cloud=0.78f;target_rain=0.62f;target_fog=0.010f;break;
+        case WeatherKind::Storm:target_cloud=0.96f;target_rain=0.95f;target_fog=0.018f;break;
+        case WeatherKind::Fog:target_cloud=0.70f;target_fog=0.032f;break;
+        default:break;
+    }
+    const float blend=std::min(1.0f,dt*0.55f);
+    environment_.cloud_cover+=(target_cloud-environment_.cloud_cover)*blend;
+    environment_.rain_intensity+=(target_rain-environment_.rain_intensity)*blend;
+    environment_.fog_density+=(target_fog-environment_.fog_density)*blend;
+    const float wet_gain=environment_.rain_intensity*0.24f*dt;
+    const float dry_loss=(1.0f-environment_.rain_intensity)*0.008f*dt;
+    environment_.wetness=std::max(0.0f,std::min(1.0f,
+        environment_.wetness+wet_gain-dry_loss));
+}
+
 WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
     WorldChunk chunk;chunk.x=cx;chunk.z=cz;
     const int district=district_for_chunk(cx,cz);
@@ -519,9 +562,29 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
                 {0.13f,upper_height*0.34f,0.055f},accent,false},false);
 
         // Storefront glazing, recessed door and quiet signage make the ground floor readable.
-        add({{x,1.55f,z-d-0.055f},{0.62f,0.86f,0.055f},glass,false},false);
+        const bool furnished=(seed%3U)!=1U;
+        const Color storefront_glass=furnished?warm_glass:glass;
+        add({{x,1.55f,z-d-0.055f},{0.62f,0.86f,0.055f},storefront_glass,false},false);
         add({{x-1.38f,1.62f,z-d-0.055f},{0.62f,0.76f,0.055f},glass,false},false);
         add({{x+1.38f,1.62f,z-d-0.055f},{0.62f,0.76f,0.055f},glass,false},false);
+        if(furnished){
+            // Compact shop interiors: display counter, shelves, stool and ceiling lamp.
+            const float interior_z=z-d-0.135f;
+            add({{x,1.54f,interior_z},{0.53f,0.73f,0.018f},
+                {0.055f,0.070f,0.074f,1},false},false);
+            add({{x-0.12f,1.08f,interior_z-0.055f},{0.42f,0.075f,0.13f},
+                {0.40f,0.25f,0.14f,1},false},false);
+            add({{x-0.37f,1.70f,interior_z-0.08f},{0.07f,0.43f,0.10f},
+                {0.46f,0.31f,0.18f,1},false},false);
+            add({{x+0.28f,1.32f,interior_z-0.06f},{0.16f,0.22f,0.13f},
+                {0.17f,0.31f,0.32f,1},false},false);
+            Box stool{{x+0.12f,0.82f,interior_z-0.18f},{0.13f,0.06f,0.12f},
+                {0.28f,0.20f,0.13f,1},false};
+            stool.shape=GeometryShape::SoftBox;add(stool,false);
+            Box interior_light{{x+0.30f,2.20f,interior_z-0.07f},{0.07f,0.08f,0.05f},
+                {0.96f,0.70f,0.34f,1},false};
+            interior_light.shape=GeometryShape::Ellipsoid;add(interior_light,false);
+        }
         const Color sign_colors[]={{0.48f,0.19f,0.14f,1},{0.12f,0.29f,0.34f,1},
             {0.56f,0.39f,0.20f,1},{0.22f,0.34f,0.25f,1}};
         const Color shop_color=sign_colors[(seed>>3U)%4U];
@@ -741,6 +804,11 @@ void CityWorld::reset(){
     player_position_={};player_velocity_={};player_facing_={0.0f,0.0f,-1.0f};
     player_animation_phase_=0.0f;npc_elapsed_=0.0f;
     story_beat_=0;story_line_timer_=0.0f;package_delivered_=false;
+    environment_={};
+    environment_.time_of_day_hours=8.0f;
+    environment_.weather=WeatherKind::Clear;
+    environment_.daylight=0.5f;
+    weather_timer_=0.0f;weather_sequence_=0;
     vehicle_position_={96.0f,0.0f,-6.0f};
     mission_target_=vehicle_position_;
     mission_distance_=std::sqrt(mission_target_.x*mission_target_.x+
