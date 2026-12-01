@@ -19,11 +19,11 @@ La conversación posterior revela que el sobre no era para Mara. Una advertencia
 
 ## Misión 2 — El paso viejo
 
-Mara pide encontrarse con Nico en el paso viejo, en **(-256, -96)**. Al llegar, aparece en el lugar y explica que el sobre era un señuelo para identificar a quien lo recogiera. Le pide recuperar una prueba antes de que cierren el distrito.
+Mara pide encontrarse con Nico en el paso viejo, en **(-256, -96)**. Al llegar, aparece en el lugar con un abrigo color vino, bufanda y auricular; explica que el sobre era un señuelo para identificar a quien lo recogiera. Le pide recuperar una prueba antes de que cierren el distrito.
 
 ## Misión 3 — La caja negra
 
-Nico debe llegar al almacén del sector industrial, en **(288, -192)**, y recuperar la caja negra. El maletín aparece físicamente mientras el objetivo está activo. La radio avisa de que la policía está cerrando las calles.
+Nico debe llegar al almacén del sector industrial, en **(288, -192)**, y recuperar la caja negra. El maletín aparece físicamente mientras el objetivo está activo. Al acercarse, Tavo, el guardia del almacén, sale a detenerlo; después de recoger la prueba, Nico la lleva visible en la espalda. La radio avisa de que la policía está cerrando las calles.
 
 ## Misión 4 — El refugio
 
@@ -31,11 +31,11 @@ El destino final está en la zona residencial del sur, en **(128, 256)**. Nico d
 
 ## Cambios de ciudad que afectan a la historia
 
-- **Centro:** edificios altos y fachadas de vidrio y concreto.
-- **Este industrial:** almacenes más anchos, cortinas metálicas y tubos de extracción.
-- **Oeste antiguo:** fachadas cálidas de poca altura, cornisas y marquesinas.
-- **Sur residencial:** edificios medianos y jardineras.
-- **Franja norte comercial:** toldos a rayas y locales.
+- **Centro:** edificios altos y fachadas de vidrio y concreto, con una torre de antena que destaca sobre el skyline.
+- **Este industrial:** almacenes más anchos, cortinas metálicas y chimeneas dobles.
+- **Oeste antiguo:** fachadas cálidas de poca altura, cornisas y una torre de reloj.
+- **Sur residencial:** edificios medianos, jardineras y un jardín elevado sobre un edificio.
+- **Franja norte comercial:** toldos a rayas, locales y una cubierta de mercado reconocible.
 - **Anillo exterior:** mezcla de estilos y alturas.
 
 Los distritos se asignan por coordenadas, así que se mantienen reconocibles al volver a visitar una zona. Los objetivos se colocan en la cuadrícula vial para que los edificios no bloqueen el acceso.
