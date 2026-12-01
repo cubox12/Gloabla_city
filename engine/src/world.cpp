@@ -1733,10 +1733,21 @@ void CityWorld::update_player_vehicle(float dt,const InputState&input) noexcept 
             collides_with_building(center-right*0.78f);
     };
     bool hit=blocked(next);
+    if(parked_mission_car_available_){
+        const float dx=vehicle_position_.x-next.x,dz=vehicle_position_.z-next.z;
+        if(dx*dx+dz*dz<3.65f*3.65f)hit=true;
+    }
     for(const TrafficVehicle&traffic:traffic_vehicles_){
         if(!traffic.active)continue;
         const float dx=traffic.position.x-next.x,dz=traffic.position.z-next.z;
         if(dx*dx+dz*dz<3.45f*3.45f){hit=true;break;}
+    }
+    if(!hit){
+        for(const AmbientNpc&npc:ambient_npcs_){
+            if(npc.inside_building)continue;
+            const float dx=npc.position.x-next.x,dz=npc.position.z-next.z;
+            if(dx*dx+dz*dz<2.1f*2.1f){hit=true;break;}
+        }
     }
     if(hit){
         player_vehicle_speed_=-player_vehicle_speed_*0.16f;
