@@ -2225,7 +2225,7 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         shadow.shape=GeometryShape::Ellipsoid;
         out.push_back(shadow);
     };
-    contact_shadow(player_position_,0.43f,0.34f,0.34f);
+    if(!player_vehicle_occupied_)contact_shadow(player_position_,0.43f,0.34f,0.34f);
     AnimationClip player_clip=dialogue_phase_==2U?AnimationClip::Talk:
         (player_speed>5.0f?AnimationClip::Run:
         (player_speed>0.10f?AnimationClip::Walk:AnimationClip::Idle));
@@ -2238,10 +2238,12 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
             default:break;
         }
     }
-    append_humanoid(out,player_position_,{0.12f,0.35f,0.62f,1},{0.12f,0.15f,0.19f,1},
-        player_facing_,player_animation_phase_,
-        std::min(1.0f,player_speed/kMoveSpeed),true,
-        {0.72f,0.52f,0.39f,1},{0.055f,0.045f,0.040f,1},0,1.0f,1.0f,player_clip);
+    if(!player_vehicle_occupied_){
+        append_humanoid(out,player_position_,{0.12f,0.35f,0.62f,1},{0.12f,0.15f,0.19f,1},
+            player_facing_,player_animation_phase_,
+            std::min(1.0f,player_speed/kMoveSpeed),true,
+            {0.72f,0.52f,0.39f,1},{0.055f,0.045f,0.040f,1},0,1.0f,1.0f,player_clip);
+    }
     // Nico's assigned address is a persistent world landmark. A mailbox, house
     // number and doormat let the player recognize it even when other chunks stream.
     if(has_player_home_){
@@ -2273,7 +2275,7 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
             {0.009f,0.075f,0.11f},{0.88f,0.84f,0.73f,1},false});
         (void)placed;
     };
-    if(mission_stage_==MissionStage::DeliverPackage)
+    if(mission_stage_==MissionStage::DeliverPackage&&!player_vehicle_occupied_)
         draw_parcel(player_position_+Vec3{0.30f,1.18f,-0.18f},false);
     const std::array<Color,8> npc_skin{{
         {0.72f,0.52f,0.39f,1},{0.48f,0.32f,0.23f,1},{0.83f,0.65f,0.51f,1},
@@ -2496,53 +2498,49 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
             part(longitudinal,0.38f,side*1.075f,0.17f,0.055f,0.17f,hub,GeometryShape::Cylinder);
         }
     };
-    for(const TrafficVehicle& vehicle:traffic_vehicles_)draw_traffic_car(vehicle);
+    for(const TrafficVehicle& vehicle:traffic_vehicles_)if(vehicle.active)draw_traffic_car(vehicle);
+    auto draw_oriented_car=[&](const Vec3&position,float heading,const Color&paint,bool police){
+        const Vec3 forward{std::cos(heading),0.0f,std::sin(heading)};
+        const Vec3 right{-forward.z,0.0f,forward.x};
+        const float yaw=-heading;
+        const Color glass{0.10f,0.25f,0.32f,1},rubber{0.035f,0.040f,0.046f,1};
+        auto part=[&](float longitudinal,float y,float lateral,float hx,float hy,float hz,
+                      const Color&color,GeometryShape shape=GeometryShape::SoftBox,float pitch=0.0f){
+            Box box{position+forward*longitudinal+Vec3{0,y,0}+right*lateral,
+                {hx,hy,hz},color,false};box.shape=shape;box.yaw=yaw;box.pitch=pitch;out.push_back(box);
+        };
+        contact_shadow(position,2.25f,1.08f,0.32f);
+        part(0.0f,0.72f,0.0f,2.08f,0.46f,0.94f,paint);
+        part(-0.18f,1.32f,0.0f,1.12f,0.30f,0.78f,paint);
+        part(0.80f,1.32f,0.0f,0.055f,0.22f,0.64f,glass);
+        part(-1.08f,1.32f,0.0f,0.055f,0.22f,0.64f,glass);
+        for(float side:{-1.0f,1.0f}){
+            part(-0.05f,1.31f,side*0.80f,0.61f,0.18f,0.045f,glass);
+            part(1.98f,0.80f,side*0.60f,0.075f,0.13f,0.16f,{0.95f,0.85f,0.61f,1});
+            part(-1.98f,0.81f,side*0.60f,0.075f,0.13f,0.15f,{0.78f,0.07f,0.045f,1});
+        }
+        for(float longitudinal:{-1.30f,1.30f})for(float side:{-1.0f,1.0f}){
+            part(longitudinal,0.38f,side*0.92f,0.32f,0.16f,0.30f,rubber,GeometryShape::Cylinder,1.5707963f);
+            part(longitudinal,0.38f,side*1.08f,0.16f,0.05f,0.16f,{0.46f,0.50f,0.52f,1},GeometryShape::Cylinder,1.5707963f);
+        }
+        part(0.0f,0.46f,0.0f,2.18f,0.12f,0.98f,{0.10f,0.12f,0.14f,1});
+        if(police){
+            part(-0.12f,1.70f,0.0f,0.37f,0.075f,0.23f,{0.07f,0.08f,0.09f,1});
+            const float pulse=0.5f+0.5f*std::sin(police_siren_phase_*5.0f);
+            part(-0.12f,1.80f,-0.17f,0.18f,0.085f,0.14f,
+                {0.92f,0.04f+0.08f*pulse,0.035f,1},GeometryShape::Ellipsoid);
+            part(-0.12f,1.80f,0.17f,0.18f,0.085f,0.14f,
+                {0.035f,0.18f,0.98f,1},GeometryShape::Ellipsoid);
+        }
+    };
+    if(parked_mission_car_available_&&!player_vehicle_exists_)
+        draw_oriented_car(vehicle_position_,0.0f,{0.06f,0.25f,0.54f,1},false);
+    if(player_vehicle_exists_)
+        draw_oriented_car(player_vehicle_position_,player_vehicle_heading_,player_vehicle_color_,false);
+    if(police_active_)
+        draw_oriented_car(police_position_,police_heading_,{0.055f,0.075f,0.10f,1},true);
 
-    // Parked blue compact delivery car: body, cabin, front/rear glass and four tyres.
-    const float cx=vehicle_position_.x,cz=vehicle_position_.z;
-    contact_shadow(vehicle_position_,2.34f,1.12f,0.30f);
-    const Color car_blue{0.06f,0.25f,0.54f,1};
-    const Color glass{0.15f,0.42f,0.54f,1};
-    const Color rubber{0.045f,0.052f,0.058f,1};
-    Box car_body{{cx,0.72f,cz},{2.25f,0.52f,1.02f},car_blue,false};
-    car_body.shape=GeometryShape::SoftBox;
-    out.push_back(car_body);
-    Box car_cabin{{cx-0.10f,1.34f,cz},{1.22f,0.34f,0.88f},car_blue,false};
-    car_cabin.shape=GeometryShape::SoftBox;
-    out.push_back(car_cabin);
-    out.push_back({{cx+1.13f,1.36f,cz},{0.07f,0.28f,0.72f},glass,false});
-    out.push_back({{cx-1.30f,1.36f,cz},{0.07f,0.28f,0.72f},glass,false});
-    for(float sx:{-1.35f,1.35f})for(float sz:{-0.98f,0.98f}){
-        Box tyre{{cx+sx,0.38f,cz+sz},{0.37f,0.16f,0.37f},rubber,false};
-        tyre.shape=GeometryShape::Cylinder;
-        tyre.pitch=1.5707963f;
-        out.push_back(tyre);
-    }
-    const Color headlights{0.95f,0.84f,0.58f,1};
-    out.push_back({{cx+2.23f,0.80f,cz-0.66f},{0.07f,0.14f,0.20f},headlights,false});
-    out.push_back({{cx+2.23f,0.80f,cz+0.66f},{0.07f,0.14f,0.20f},headlights,false});
-
-    // Side glazing, door handles, front grille, bumpers, tail lamps and wheel hubs.
-    for(float side:{-1.0f,1.0f}){
-        out.push_back({{cx-0.10f,1.35f,cz+side*0.91f},{0.73f,0.22f,0.045f},glass,false});
-        out.push_back({{cx+0.18f,1.04f,cz+side*1.045f},{0.20f,0.035f,0.035f},
-            {0.76f,0.79f,0.78f,1},false});
-    }
-    const Color grille{0.035f,0.055f,0.068f,1};
-    const Color bumper{0.12f,0.15f,0.18f,1};
-    const Color tail_lamps{0.72f,0.08f,0.055f,1};
-    const Color wheel_hubs{0.48f,0.53f,0.56f,1};
-    out.push_back({{cx+2.30f,0.76f,cz},{0.055f,0.22f,0.44f},grille,false});
-    out.push_back({{cx+2.28f,0.45f,cz},{0.15f,0.12f,0.94f},bumper,false});
-    out.push_back({{cx-2.28f,0.45f,cz},{0.15f,0.12f,0.94f},bumper,false});
-    out.push_back({{cx-2.27f,0.82f,cz-0.70f},{0.07f,0.15f,0.18f},tail_lamps,false});
-    out.push_back({{cx-2.27f,0.82f,cz+0.70f},{0.07f,0.15f,0.18f},tail_lamps,false});
-    for(float sx:{-1.35f,1.35f})for(float sz:{-1.0f,1.0f}){
-        Box hub{{cx+sx,0.38f,cz+sz*1.145f},{0.17f,0.045f,0.17f},wheel_hubs,false};
-        hub.shape=GeometryShape::Cylinder;
-        hub.pitch=1.5707963f;
-        out.push_back(hub);
-    }
+    // All parked, player-owned and police cars use the shared oriented vehicle model above.
 
     // A low ground marker points to the green service door; the package remains
     // visible at the doorstep after delivery instead of disappearing from the scene.
