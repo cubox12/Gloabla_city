@@ -708,9 +708,16 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
     const int wanted=static_cast<int>(world.wanted_level());
     const int police_distance=std::max(0,static_cast<int>(world.police_distance()+0.5f));
     const bool in_vehicle=world.player_in_vehicle(),police=world.police_active();
+    const bool arrested=world.police_arrested_recently();
+    const int combat_hits=static_cast<int>(world.combat_hit_count());
+    const char* combat_status=world.combat_feedback();
     const char* prompt=world.interaction_prompt();
     std::uint32_t prompt_hash=2166136261U;
     for(const char*ch=prompt;*ch!='\0';++ch){
+        prompt_hash^=static_cast<std::uint32_t>(static_cast<unsigned char>(*ch));
+        prompt_hash*=16777619U;
+    }
+    for(const char*ch=combat_status;*ch!='\0';++ch){
         prompt_hash^=static_cast<std::uint32_t>(static_cast<unsigned char>(*ch));
         prompt_hash*=16777619U;
     }
@@ -725,7 +732,8 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
        hud_cached_dialogue_event_!=static_cast<int>(world.voice_event_id())||
        hud_cached_vehicle_speed_!=vehicle_speed||hud_cached_wanted_!=wanted||
        hud_cached_police_distance_!=police_distance||hud_cached_in_vehicle_!=in_vehicle||
-       hud_cached_police_!=police||hud_cached_prompt_hash_!=prompt_hash){
+       hud_cached_police_!=police||hud_cached_prompt_hash_!=prompt_hash||
+       hud_cached_combat_hits_!=combat_hits||hud_cached_arrest_!=arrested){
         hud_vertices_.clear();
         hud_vertices_.reserve(36000);
         auto add_vertex=[&](float px,float py,const Color&color){
@@ -738,9 +746,9 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
             add_vertex(x,y,color);add_vertex(x+w,y+h,color);add_vertex(x,y+h,color);
         };
         const float panel_width=std::min(static_cast<float>(width_-24),520.0f);
-        const float panel_height=294.0f;
-        const float scale=std::max(1.15f,std::min(2.5f,
-            std::min(static_cast<float>(width_)/500.0f,static_cast<float>(height_)/260.0f)));
+        const float panel_height=in_vehicle?292.0f:258.0f;
+        const float scale=std::max(1.0f,std::min(2.2f,
+            std::min(static_cast<float>(width_)/560.0f,static_cast<float>(height_)/340.0f)));
         if(world.cinematic_active()){
             rect(0,0,static_cast<float>(width_),24.0f,{0.005f,0.008f,0.012f,0.88f});
             rect(0,static_cast<float>(height_)-24.0f,static_cast<float>(width_),24.0f,
@@ -814,7 +822,11 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
             if(police)std::snprintf(wanted_line,sizeof(wanted_line),"BUSCADO %d/3 POLICIA %03d M",wanted,police_distance);
             else std::snprintf(wanted_line,sizeof(wanted_line),"BUSCADO %d/3",wanted);
             draw_text(wanted_line,27,267,wanted>0?Color{1.0f,0.66f,0.28f,1}:muted);
+        }else{
+            draw_text(*combat_status?combat_status:"PUÑO: BOTON NARANJA  SPACE",27,241,
+                *combat_status?Color{1.0f,0.76f,0.30f,1}:muted);
         }
+        if(arrested)draw_text("POLICIA: TE HAN DETENIDO",27,267,Color{1.0f,0.55f,0.30f,1});
         hud_cached_width_=width_;hud_cached_height_=height_;
         hud_cached_distance_=distance;hud_cached_complete_=complete;hud_cached_stage_=stage;
         hud_cached_story_beat_=static_cast<int>(world.story_beat());
@@ -824,6 +836,7 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
         hud_cached_vehicle_speed_=vehicle_speed;hud_cached_wanted_=wanted;
         hud_cached_police_distance_=police_distance;hud_cached_in_vehicle_=in_vehicle;
         hud_cached_police_=police;
+        hud_cached_combat_hits_=combat_hits;hud_cached_arrest_=arrested;
         hud_cached_prompt_hash_=prompt_hash;
         hud_vertex_count_=static_cast<GLsizei>(hud_vertices_.size()/10U);
         glBindBuffer(GL_ARRAY_BUFFER,hud_vertex_buffer_);
@@ -938,13 +951,26 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
     const float cam_x=static_cast<float>(width_)*0.84f,cam_y=static_cast<float>(height_)*0.79f;
     disk(cam_x,cam_y,13.0f,{0.025f,0.07f,0.09f,0.20f});
     disk(cam_x,cam_y,5.0f,{0.78f,0.91f,0.94f,0.38f});
-    // Action control at the bottom-right: talk, enter, sit or use room objects.
-    const float action_x=static_cast<float>(width_)-76.0f;
-    const float action_y=static_cast<float>(height_)-78.0f;
-    disk(action_x,action_y+2.0f,42.0f,{0.005f,0.018f,0.026f,0.30f});
-    disk(action_x,action_y,37.0f,{0.10f,0.34f,0.40f,0.78f});
-    disk(action_x,action_y,27.0f,{0.60f,0.84f,0.86f,0.80f});
-    disk(action_x,action_y,19.0f,{0.035f,0.10f,0.12f,0.92f});
+    // Separate context-action and melee buttons so one finger never triggers both.
+    const VirtualButtonLayout action_button=virtual_action_button_layout(width_,height_);
+    const float action_x=action_button.center_x,action_y=action_button.center_y;
+    const float action_radius=action_button.radius;
+    disk(action_x,action_y+2.0f,action_radius*1.08f,{0.005f,0.018f,0.026f,0.30f});
+    disk(action_x,action_y,action_radius*0.96f,{0.10f,0.34f,0.40f,0.78f});
+    disk(action_x,action_y,action_radius*0.70f,{0.60f,0.84f,0.86f,0.80f});
+    disk(action_x,action_y,action_radius*0.48f,{0.035f,0.10f,0.12f,0.92f});
+    if(!world.player_in_vehicle()){
+        const VirtualButtonLayout combat_button=virtual_combat_button_layout(width_,height_);
+        const float cx=combat_button.center_x,cy=combat_button.center_y,cr=combat_button.radius;
+        const Color combat_color=world.player_combat_ready()?Color{0.96f,0.43f,0.12f,0.88f}:
+            Color{0.38f,0.24f,0.18f,0.72f};
+        disk(cx,cy+2.0f,cr*1.10f,{0.005f,0.018f,0.026f,0.34f});
+        disk(cx,cy,cr*0.98f,combat_color);
+        disk(cx,cy,cr*0.72f,{0.20f,0.075f,0.035f,0.90f});
+        control_rect(cx-cr*0.42f,cy-cr*0.16f,cr*0.22f,cr*0.42f,{1.0f,0.89f,0.76f,0.94f});
+        control_rect(cx-cr*0.17f,cy-cr*0.27f,cr*0.22f,cr*0.52f,{1.0f,0.89f,0.76f,0.94f});
+        control_rect(cx+cr*0.08f,cy-cr*0.23f,cr*0.22f,cr*0.48f,{1.0f,0.89f,0.76f,0.94f});
+    }
     glBindBuffer(GL_ARRAY_BUFFER,control_vertex_buffer_);
     glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(control_vertices_.size()*sizeof(float)),
         control_vertices_.data(),GL_STREAM_DRAW);

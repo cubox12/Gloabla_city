@@ -77,6 +77,14 @@ int main(){
     assert(diagonal.magnitude<=1.0f&&std::abs(diagonal.move_x)<=1.0f&&std::abs(diagonal.move_z)<=1.0f);
     const VirtualStickOutput deadzone=map_virtual_stick(stick.center_x+stick.radius*0.05f,stick.center_y,stick);
     assert(std::abs(deadzone.move_x)<1.0e-6f);
+    const VirtualButtonLayout action_button=virtual_action_button_layout(2400,1080);
+    const VirtualButtonLayout combat_button=virtual_combat_button_layout(2400,1080);
+    assert(action_button.center_x>combat_button.center_x);
+    assert(is_virtual_button_touch(action_button.center_x,action_button.center_y,action_button));
+    assert(is_virtual_button_touch(combat_button.center_x,combat_button.center_y,combat_button));
+    assert(!is_virtual_button_touch(action_button.center_x,action_button.center_y,combat_button));
+    const VirtualButtonLayout portrait_action=virtual_action_button_layout(720,1280);
+    assert(portrait_action.center_x<720.0f&&portrait_action.center_y<1280.0f);
 
     CityWorld world;
     assert(world.streaming_stats().active_chunks==25);
@@ -290,6 +298,34 @@ int main(){
     theft_world.update(1.0f/60.0f,{0.0f,0.0f});
     assert(theft_world.police_active());
     assert(theft_world.police_distance()>0.0f);
+
+    // A melee hit is non-lethal, makes the nearby resident flee and raises wanted level.
+    CityWorld combat_world;
+    for(int step=0;step<1800;++step){
+        const Vec3&player=combat_world.player_position();
+        const Vec3&npc=combat_world.ambient_npc_position(0);
+        const float dx=npc.x-player.x,dz=npc.z-player.z;
+        const float distance=std::sqrt(dx*dx+dz*dz);
+        if(distance<2.15f)break;
+        combat_world.update(1.0f/60.0f,{dx/distance,dz/distance});
+    }
+    assert(combat_world.attack());
+    assert(combat_world.combat_hit_count()==1U);
+    assert(std::string(combat_world.combat_feedback())=="GOLPE CONECTADO");
+    assert(combat_world.wanted_level()==1U);
+    assert(combat_world.ambient_npc_panicking(0));
+    const Vec3 panic_start=combat_world.ambient_npc_position(0);
+    for(int i=0;i<120;++i)combat_world.update(1.0f/60.0f,{0,0});
+    const Vec3 panic_after=combat_world.ambient_npc_position(0);
+    assert(std::sqrt((panic_after.x-panic_start.x)*(panic_after.x-panic_start.x)+
+        (panic_after.z-panic_start.z)*(panic_after.z-panic_start.z))>1.0f);
+    bool police_arrested=false;
+    for(int i=0;i<900&&!police_arrested;++i){
+        combat_world.update(1.0f/60.0f,{0,0});
+        police_arrested=combat_world.police_arrested_recently();
+    }
+    assert(police_arrested&&combat_world.wanted_level()==0U);
+    assert(!combat_world.police_active());
     std::size_t roof_parapets=0;
     for(const WorldChunk&chunk:world.active_chunks())for(const Box&box:chunk.high_detail_boxes){
         if(std::abs(box.color.r-0.40f)<1.0e-5f&&std::abs(box.color.g-0.43f)<1.0e-5f&&

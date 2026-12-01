@@ -22,7 +22,7 @@
 namespace {
 using namespace global_engine;
 using namespace global_engine::platform;
-struct Touch { float x{0.0f},y{0.0f}; bool joystick{false},action{false},camera{false}; };
+struct Touch { float x{0.0f},y{0.0f}; bool joystick{false},action{false},combat{false},camera{false}; };
 
 void speak_system_voice(ANativeActivity* activity,const char* text,int speaker){
     if(!activity||!activity->vm||!activity->clazz||!text||!*text)return;
@@ -145,6 +145,13 @@ struct AudioFeedback {
                 phase+=two_pi*siren_frequency/44100.0f;
                 envelope=0.78f*(0.86f+0.14f*std::sin(t*two_pi*2.2f));
                 wave=std::sin(phase)+0.16f*std::sin(phase*2.0f);
+            }else if(effect==8){
+                // Brief non-lethal impact / glove whoosh.
+                noise_state=noise_state*1664525U+1013904223U;
+                const float noise=(static_cast<float>((noise_state>>8U)&0xffffU)/32767.5f)-1.0f;
+                phase+=two_pi*(96.0f-48.0f*progress)/44100.0f;
+                envelope=std::exp(-t*18.0f);
+                wave=0.68f*std::sin(phase)+noise*0.20f*std::exp(-t*32.0f);
             }else{
                 // Light UI tick.
                 frequency=1120.0f-370.0f*progress;
@@ -159,6 +166,7 @@ struct AudioFeedback {
             else if(effect==4)gain=0.055f;
             else if(effect==2)gain=0.12f;
             else if(effect==1)gain=0.16f;
+            else if(effect==8)gain=0.17f;
             const SLint16 sample=static_cast<SLint16>(std::max(-1.0f,std::min(1.0f,wave*envelope*gain))*32767.0f);
             samples[static_cast<std::size_t>(i)*2U]=sample;
             samples[static_cast<std::size_t>(i)*2U+1U]=sample;
@@ -322,7 +330,12 @@ int32_t input(android_app* app,AInputEvent* e) {
     if(AInputEvent_getType(e)==AINPUT_EVENT_TYPE_KEY){
         const int a=AKeyEvent_getAction(e);
         if(a==AKEY_EVENT_ACTION_DOWN||a==AKEY_EVENT_ACTION_UP){
-            key_input(*s,AKeyEvent_getKeyCode(e),a==AKEY_EVENT_ACTION_DOWN);return 1;
+            const int key=AKeyEvent_getKeyCode(e);
+            if(key==AKEYCODE_SPACE&&a==AKEY_EVENT_ACTION_DOWN){
+                if(s->world.attack())s->audio.play(8);
+                return 1;
+            }
+            key_input(*s,key,a==AKEY_EVENT_ACTION_DOWN);return 1;
         }return 0;
     }
     if(AInputEvent_getType(e)!=AINPUT_EVENT_TYPE_MOTION)return 0;
@@ -334,13 +347,14 @@ int32_t input(android_app* app,AInputEvent* e) {
         const int id=AMotionEvent_getPointerId(e,i);
         const float x=AMotionEvent_getX(e,i),y=AMotionEvent_getY(e,i);
         const bool joystick=s->joystick_pointer<0&&is_virtual_stick_touch(x,y,s->width,s->height);
-        const float action_x=static_cast<float>(s->width)-76.0f;
-        const float action_y=static_cast<float>(s->height)-78.0f;
-        const float action_dx=x-action_x,action_dy=y-action_y;
-        const bool action=!joystick&&action_dx*action_dx+action_dy*action_dy<44.0f*44.0f;
-        const bool camera=!joystick&&!action&&x>=static_cast<float>(s->width)*0.44f;
-        s->touches[id]={x,y,joystick,action,camera};
+        const VirtualButtonLayout action_button=virtual_action_button_layout(s->width,s->height);
+        const VirtualButtonLayout combat_button=virtual_combat_button_layout(s->width,s->height);
+        const bool combat=!joystick&&is_virtual_button_touch(x,y,combat_button);
+        const bool action=!joystick&&!combat&&is_virtual_button_touch(x,y,action_button);
+        const bool camera=!joystick&&!action&&!combat&&x>=static_cast<float>(s->width)*0.44f;
+        s->touches[id]={x,y,joystick,action,combat,camera};
         if(action)(void)s->world.interact();
+        if(combat&&s->world.attack())s->audio.play(8);
         if(joystick){
             s->joystick_pointer=id;
             apply_joystick(*s,x,y);

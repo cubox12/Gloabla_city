@@ -1168,7 +1168,10 @@ void CityWorld::reset(){
     player_vehicle_exists_=false;player_vehicle_occupied_=false;player_vehicle_stolen_=false;
     parked_mission_car_available_=true;wanted_level_=0;police_escape_timer_=0.0f;
     police_siren_phase_=0.0f;police_distance_=0.0f;police_position_={};
-    police_forward_={1.0f,0.0f,0.0f};police_heading_=0.0f;police_speed_=0.0f;police_active_=false;
+    police_forward_={1.0f,0.0f,0.0f};police_heading_=0.0f;police_speed_=0.0f;
+    police_contact_timer_=0.0f;police_arrest_feedback_timer_=0.0f;police_active_=false;
+    combat_cooldown_=0.0f;combat_feedback_timer_=0.0f;combat_hit_flash_timer_=0.0f;
+    combat_hit_count_=0;combat_last_attack_hit_=false;combat_effect_position_={};
     mission_target_=vehicle_position_;
     mission_distance_=std::sqrt(mission_target_.x*mission_target_.x+
         mission_target_.z*mission_target_.z);
@@ -1470,6 +1473,24 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
         const float dz=player_position_.z-npc.position.z;
         const float distance_squared=dx*dx+dz*dz;
         const float player_notice_radius=5.6f+npc.curiosity*2.8f;
+
+        if(npc.panic_timer>0.0f){
+            npc.panic_timer=std::max(0.0f,npc.panic_timer-dt);
+            npc.watching=false;npc.walking=true;npc.facing=npc.panic_direction;
+            npc.animation_phase+=dt*12.0f;
+            Vec3 escape=npc.position+npc.panic_direction*(3.25f*dt);
+            if(collides_with_building(escape)){
+                const Vec3 side{-npc.panic_direction.z,0.0f,npc.panic_direction.x};
+                const Vec3 alternate=npc.position+side*(2.4f*dt);
+                if(!collides_with_building(alternate))escape=alternate;
+            }
+            if(!collides_with_building(escape))npc.position=escape;
+            if(npc.panic_timer<=0.0f){
+                npc.routine_initialized=false;npc.nav_points.clear();
+                npc.nav_count=0;npc.nav_index=0;
+            }
+            continue;
+        }
 
         // Lightweight perception and memory: pedestrians notice the player,
         // their current destination, nearby traffic, weather and other residents.
@@ -1784,16 +1805,19 @@ void CityWorld::update_police(float dt) noexcept {
         police_escape_timer_=0.0f;police_active_=false;police_speed_=0.0f;
         return;
     }
+    const float escalation=static_cast<float>(wanted_level_>0U?wanted_level_-1U:0U);
     const float desired_heading=std::atan2(dz,dx);
     float angle_delta=desired_heading-police_heading_;
     constexpr float pi=3.14159265358979323846f;
     while(angle_delta>pi)angle_delta-=2.0f*pi;
     while(angle_delta< -pi)angle_delta+=2.0f*pi;
-    const float max_turn=(0.82f+police_speed_*0.035f)*dt;
+    const float max_turn=(0.82f+escalation*0.12f+police_speed_*0.035f)*dt;
     police_heading_+=std::max(-max_turn,std::min(max_turn,angle_delta));
     police_forward_={std::cos(police_heading_),0.0f,std::sin(police_heading_)};
-    const float desired_speed=police_distance_>7.0f?15.5f:2.0f;
-    const float accel=desired_speed>police_speed_?3.8f:7.2f;
+    const bool on_foot=!player_vehicle_occupied_;
+    const float desired_speed=on_foot&&police_distance_<3.0f?0.0f:
+        (police_distance_>7.0f?15.5f+escalation*2.7f:2.0f);
+    const float accel=desired_speed>police_speed_?3.8f+escalation*0.8f:7.2f+escalation;
     police_speed_+=std::max(-accel*dt,std::min(accel*dt,desired_speed-police_speed_));
     Vec3 next=police_position_+police_forward_*(police_speed_*dt);
     if(collides_with_building(next)){
@@ -1808,7 +1832,14 @@ void CityWorld::update_police(float dt) noexcept {
     police_distance_=std::sqrt(new_dx*new_dx+new_dz*new_dz);
     if(player_vehicle_occupied_&&police_distance_<4.6f&&std::abs(player_vehicle_speed_)<3.0f)
         player_vehicle_speed_*=std::max(0.0f,1.0f-0.32f*dt);
-    police_siren_phase_+=dt*(police_distance_<55.0f?1.8f:1.1f);
+    if(on_foot&&police_distance_<2.55f)police_contact_timer_+=dt;
+    else police_contact_timer_=std::max(0.0f,police_contact_timer_-dt*0.45f);
+    if(police_contact_timer_>=1.35f){
+        wanted_level_=0U;police_active_=false;police_speed_=0.0f;
+        police_distance_=0.0f;police_contact_timer_=0.0f;
+        police_arrest_feedback_timer_=2.8f;
+    }
+    police_siren_phase_+=dt*(police_distance_<55.0f?1.8f+escalation*0.35f:1.1f+escalation*0.25f);
 }
 
 const char* CityWorld::story_caption() const noexcept {
@@ -1858,6 +1889,54 @@ const char* CityWorld::dialogue_caption() const noexcept {
         "TODO ESTA TRANQUILO AHORA. GRACIAS."
     };
     return dialogue_phase_==0U?"":lines[dialogue_line_id_%16U];
+}
+
+const char* CityWorld::combat_feedback() const noexcept {
+    if(combat_feedback_timer_<=0.0f)return "";
+    return combat_last_attack_hit_?"GOLPE CONECTADO":"GOLPE AL AIRE";
+}
+
+bool CityWorld::attack() noexcept {
+    if(!player_combat_ready())return false;
+    combat_cooldown_=0.48f;combat_feedback_timer_=1.10f;
+    combat_hit_flash_timer_=0.20f;combat_last_attack_hit_=false;
+    const float facing_length=std::sqrt(player_facing_.x*player_facing_.x+
+        player_facing_.z*player_facing_.z);
+    const Vec3 forward=facing_length>1.0e-4f?
+        Vec3{player_facing_.x/facing_length,0.0f,player_facing_.z/facing_length}:
+        Vec3{0.0f,0.0f,-1.0f};
+    std::size_t nearest=ambient_npcs_.size();
+    float nearest_squared=2.75f*2.75f;
+    for(std::size_t i=0;i<ambient_npcs_.size();++i){
+        const AmbientNpc&npc=ambient_npcs_[i];
+        if(npc.inside_building||npc.panic_timer>0.0f)continue;
+        const float dx=npc.position.x-player_position_.x;
+        const float dz=npc.position.z-player_position_.z;
+        const float distance_squared=dx*dx+dz*dz;
+        if(distance_squared>=nearest_squared||distance_squared<1.0e-5f)continue;
+        const float distance=std::sqrt(distance_squared);
+        const float facing_dot=(dx*forward.x+dz*forward.z)/distance;
+        if(facing_dot< -0.20f)continue;
+        nearest_squared=distance_squared;nearest=i;
+    }
+    if(nearest>=ambient_npcs_.size()){
+        combat_effect_position_=player_position_+forward*1.25f+Vec3{0.0f,1.05f,0.0f};
+        return true;
+    }
+    AmbientNpc&target=ambient_npcs_[nearest];
+    const float dx=target.position.x-player_position_.x;
+    const float dz=target.position.z-player_position_.z;
+    const float distance=std::sqrt(std::max(nearest_squared,1.0e-5f));
+    target.panic_direction={dx/distance,0.0f,dz/distance};
+    target.panic_timer=4.5f;target.nav_points.clear();
+    target.nav_count=0;target.nav_index=0;target.walking=true;target.watching=false;
+    target.object_use=NpcObjectUse::None;target.focus=NpcFocus::Player;
+    combat_effect_position_=target.position+Vec3{0.0f,1.12f,0.0f};
+    combat_last_attack_hit_=true;
+    if(combat_hit_count_<255U)++combat_hit_count_;
+    wanted_level_=std::min<std::uint8_t>(3U,static_cast<std::uint8_t>(wanted_level_+1U));
+    police_active_=false;police_escape_timer_=0.0f;police_contact_timer_=0.0f;
+    return true;
 }
 
 bool CityWorld::interact() noexcept {
@@ -2057,6 +2136,10 @@ bool CityWorld::collides_with_building(const Vec3&p)const noexcept{
 }
 void CityWorld::update(float delta,const InputState&input){
     const float dt=std::max(0.0f,std::min(delta,0.05f));npc_elapsed_+=dt;
+    combat_cooldown_=std::max(0.0f,combat_cooldown_-dt);
+    combat_feedback_timer_=std::max(0.0f,combat_feedback_timer_-dt);
+    combat_hit_flash_timer_=std::max(0.0f,combat_hit_flash_timer_-dt);
+    police_arrest_feedback_timer_=std::max(0.0f,police_arrest_feedback_timer_-dt);
     update_environment(dt);
     if(player_action_timer_>0.0f){
         if(std::abs(input.move_x)+std::abs(input.move_z)>0.12f){
@@ -2265,6 +2348,15 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
             std::min(1.0f,player_speed/kMoveSpeed),true,
             {0.72f,0.52f,0.39f,1},{0.055f,0.045f,0.040f,1},0,1.0f,1.0f,player_clip);
     }
+    if(combat_hit_flash_timer_>0.0f){
+        const float strength=std::min(1.0f,combat_hit_flash_timer_/0.20f);
+        Box spark{combat_effect_position_,{0.20f+0.16f*strength,0.18f,0.12f},
+            {1.0f,0.72f,0.22f,0.92f*strength},false};
+        spark.shape=GeometryShape::Ellipsoid;out.push_back(spark);
+        Box glint{combat_effect_position_+Vec3{0.0f,0.18f,0.0f},
+            {0.055f,0.22f,0.055f},{1.0f,0.92f,0.60f,0.86f*strength},false};
+        glint.shape=GeometryShape::Ellipsoid;out.push_back(glint);
+    }
     // Nico's assigned address is a persistent world landmark. A mailbox, house
     // number and doormat let the player recognize it even when other chunks stream.
     if(has_player_home_){
@@ -2326,12 +2418,13 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
     }
     for(std::size_t i=0;i<ambient_npcs_.size();++i){
         const AmbientNpc& npc=ambient_npcs_[i];
-        const Color shirt=npc_shirts[i];
+        const Color shirt=npc.panic_timer>0.0f?Color{0.72f,0.31f,0.12f,1}:npc_shirts[i];
         const Color pants=npc_pants[i];
         contact_shadow(npc.position,0.42f,0.33f,0.27f);
         const float intensity=npc.watching?0.14f:(npc.walking?0.82f:0.05f);
         AnimationClip npc_clip=AnimationClip::Idle;
-        if(npc.walking)npc_clip=npc.activity==NpcActivity::Commuting?
+        if(npc.panic_timer>0.0f)npc_clip=AnimationClip::Run;
+        else if(npc.walking)npc_clip=npc.activity==NpcActivity::Commuting?
             AnimationClip::Run:AnimationClip::Walk;
         else if(npc.activity==NpcActivity::Working)npc_clip=AnimationClip::Work;
         else if(npc.activity==NpcActivity::Shopping)npc_clip=AnimationClip::Shop;

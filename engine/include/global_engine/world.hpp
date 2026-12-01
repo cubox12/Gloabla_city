@@ -139,6 +139,9 @@ public:
     float ambient_npc_patience(std::size_t index) const noexcept {
         return ambient_npcs_[index % ambient_npcs_.size()].patience;
     }
+    bool ambient_npc_panicking(std::size_t index) const noexcept {
+        return ambient_npcs_[index % ambient_npcs_.size()].panic_timer > 0.0f;
+    }
     bool dialogue_active() const noexcept { return dialogue_phase_!=0U; }
     bool player_talking() const noexcept { return dialogue_phase_==2U; }
     std::uint32_t voice_event_id() const noexcept { return voice_event_id_; }
@@ -161,6 +164,13 @@ public:
     bool player_action_active() const noexcept { return player_action_timer_ > 0.0f; }
     PlayerAction player_action() const noexcept { return player_action_; }
     bool interact() noexcept;
+    bool attack() noexcept;
+    bool player_combat_ready() const noexcept {
+        return !cinematic_active() && dialogue_phase_==0U && !player_vehicle_occupied_ && combat_cooldown_<=0.0f;
+    }
+    std::uint8_t combat_hit_count() const noexcept { return combat_hit_count_; }
+    const char* combat_feedback() const noexcept;
+    bool police_arrested_recently() const noexcept { return police_arrest_feedback_timer_>0.0f; }
     const char* interaction_prompt() const noexcept;
     float ambient_npc_relationship(std::size_t first,std::size_t second) const noexcept {
         const std::size_t a=first%ambient_npcs_.size(),b=second%ambient_npcs_.size();
@@ -204,6 +214,8 @@ private:
         std::array<float,8> relationships{};
         float player_affinity{0.0f},memory_cooldown{0.0f};
         float curiosity{0.5f},sociability{0.5f},patience{0.5f},caution{0.5f};
+        float panic_timer{0.0f};
+        Vec3 panic_direction{0.0f,0.0f,1.0f};
         bool greeted_player{false};
         bool inside_building{false},exiting_building{false},routine_initialized{false};
         bool walking{true}, watching{false}, sheltering{false};
@@ -245,7 +257,12 @@ private:
     float police_escape_timer_{0.0f},police_siren_phase_{0.0f},police_distance_{0.0f};
     Vec3 police_position_{},police_forward_{1.0f,0.0f,0.0f};
     float police_heading_{0.0f},police_speed_{0.0f};
+    float police_contact_timer_{0.0f},police_arrest_feedback_timer_{0.0f};
     bool police_active_{false};
+    float combat_cooldown_{0.0f},combat_feedback_timer_{0.0f},combat_hit_flash_timer_{0.0f};
+    std::uint8_t combat_hit_count_{0};
+    bool combat_last_attack_hit_{false};
+    Vec3 combat_effect_position_{};
     float mission_distance_{96.0f};
     MissionState mission_state_{MissionState::InProgress};
     MissionStage mission_stage_{MissionStage::FindVehicle};

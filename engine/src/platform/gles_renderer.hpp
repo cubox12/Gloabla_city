@@ -40,6 +40,8 @@ private:
     int hud_cached_dialogue_event_{-1};
     int hud_cached_vehicle_speed_{-1},hud_cached_wanted_{-1},hud_cached_police_distance_{-1};
     bool hud_cached_in_vehicle_{false},hud_cached_police_{false};
+    int hud_cached_combat_hits_{-1};
+    bool hud_cached_arrest_{false};
     std::uint32_t hud_cached_prompt_hash_{0};
     GLsizei shadow_map_size_{1536};
     float render_distance_{205.0f},shadow_distance_{145.0f},high_detail_distance_{105.0f};

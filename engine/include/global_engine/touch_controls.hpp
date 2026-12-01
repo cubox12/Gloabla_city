@@ -17,6 +17,33 @@ struct VirtualStickOutput {
     float magnitude{0.0f};
 };
 
+struct VirtualButtonLayout {
+    float center_x{0.0f};
+    float center_y{0.0f};
+    float radius{36.0f};
+};
+
+inline VirtualButtonLayout virtual_action_button_layout(int width,int height) noexcept {
+    const float w=static_cast<float>(std::max(1,width));
+    const float h=static_cast<float>(std::max(1,height));
+    const float short_side=std::min(w,h);
+    const float radius=std::max(32.0f,std::min(50.0f,short_side*0.047f));
+    return {w-radius*1.62f,h-radius*1.68f,radius};
+}
+
+inline VirtualButtonLayout virtual_combat_button_layout(int width,int height) noexcept {
+    const VirtualButtonLayout action=virtual_action_button_layout(width,height);
+    return {action.center_x-action.radius*2.10f,
+            action.center_y-action.radius*1.92f,action.radius*0.94f};
+}
+
+inline bool is_virtual_button_touch(float x,float y,const VirtualButtonLayout&layout,
+                                    float hit_scale=1.30f) noexcept {
+    const float dx=x-layout.center_x,dy=y-layout.center_y;
+    const float hit_radius=layout.radius*hit_scale;
+    return dx*dx+dy*dy<=hit_radius*hit_radius;
+}
+
 inline VirtualStickLayout virtual_stick_layout(int width, int height) noexcept {
     const float w = static_cast<float>(std::max(1, width));
     const float h = static_cast<float>(std::max(1, height));
