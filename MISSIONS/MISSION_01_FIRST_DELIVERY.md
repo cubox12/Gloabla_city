@@ -23,7 +23,7 @@ Mara pide encontrarse con Nico en el paso viejo, en **(-256, -96)**. Al llegar, 
 
 ## Misión 3 — La caja negra
 
-Nico debe llegar al almacén del sector industrial, en **(256, -192)**, y recuperar la caja negra. El maletín aparece físicamente mientras el objetivo está activo. La radio avisa de que la policía está cerrando las calles.
+Nico debe llegar al almacén del sector industrial, en **(288, -192)**, y recuperar la caja negra. El maletín aparece físicamente mientras el objetivo está activo. La radio avisa de que la policía está cerrando las calles.
 
 ## Misión 4 — El refugio
 
