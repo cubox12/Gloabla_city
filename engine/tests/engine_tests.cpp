@@ -375,6 +375,6 @@ int main(){
     assert(all.size()==world.static_box_count()+final_dynamic.size());
     std::cout<<"GLOBAL ENGINE CORE: PASS chunks="<<world.streaming_stats().active_chunks
         <<" buildings="<<world.building_count()<<" resident_boxes="<<world.static_box_count()
-        <<" mission=delivered dynamic_boxes="<<dynamic.size()<<'\n';
+        <<" chapter=complete dynamic_boxes="<<dynamic.size()<<'\n';
     return 0;
 }
