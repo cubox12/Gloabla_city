@@ -22,7 +22,7 @@
 namespace {
 using namespace global_engine;
 using namespace global_engine::platform;
-struct Touch { float x{0.0f},y{0.0f}; bool joystick{false},camera{false}; };
+struct Touch { float x{0.0f},y{0.0f}; bool joystick{false},action{false},camera{false}; };
 
 void speak_system_voice(ANativeActivity* activity,const char* text,int speaker){
     if(!activity||!activity->vm||!activity->clazz||!text||!*text)return;
@@ -323,8 +323,13 @@ int32_t input(android_app* app,AInputEvent* e) {
         const int id=AMotionEvent_getPointerId(e,i);
         const float x=AMotionEvent_getX(e,i),y=AMotionEvent_getY(e,i);
         const bool joystick=s->joystick_pointer<0&&is_virtual_stick_touch(x,y,s->width,s->height);
-        const bool camera=!joystick&&x>=static_cast<float>(s->width)*0.44f;
-        s->touches[id]={x,y,joystick,camera};
+        const float action_x=static_cast<float>(s->width)-76.0f;
+        const float action_y=static_cast<float>(s->height)-78.0f;
+        const float action_dx=x-action_x,action_dy=y-action_y;
+        const bool action=!joystick&&action_dx*action_dx+action_dy*action_dy<44.0f*44.0f;
+        const bool camera=!joystick&&!action&&x>=static_cast<float>(s->width)*0.44f;
+        s->touches[id]={x,y,joystick,action,camera};
+        if(action)(void)s->world.interact();
         if(joystick){
             s->joystick_pointer=id;
             apply_joystick(*s,x,y);

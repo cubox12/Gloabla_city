@@ -128,11 +128,17 @@ int main(){
     assert(routine_world.ambient_npc_activity(1)==NpcActivity::Working);
     assert(routine_world.ambient_npc_activity(2)==NpcActivity::Working);
     bool pedestrian_room_visit=false;
-    for(int i=0;i<5000;++i)routine_world.update(0.05f,{0,0});
+    bool npc_used_room_object=false;
+    for(int i=0;i<5000;++i){
+        routine_world.update(0.05f,{0,0});
+        for(std::size_t npc=0;npc<routine_world.ambient_npc_count();++npc)
+            npc_used_room_object=npc_used_room_object||
+                routine_world.ambient_npc_object_use(npc)!=NpcObjectUse::None;
+    }
     for(std::size_t npc=0;npc<routine_world.ambient_npc_count();++npc)
         pedestrian_room_visit=pedestrian_room_visit||
             routine_world.ambient_npc_building_visits(npc)>0;
-    assert(pedestrian_room_visit);
+    assert(pedestrian_room_visit&&npc_used_room_object);
 
     CityWorld interior_world;
     const BuildingInterior* nearest_room=nullptr;
@@ -160,6 +166,13 @@ int main(){
     walk_to(false,door.z+3.0f);
     assert(interior_world.player_inside_interior());
     assert(!interior_world.player_intersects_building());
+    assert(interior_world.interaction_prompt()==std::string("USAR MOBILIARIO"));
+    assert(interior_world.interact());
+    assert(interior_world.player_action_active());
+    assert(interior_world.player_action()==PlayerAction::Working||
+        interior_world.player_action()==PlayerAction::Shopping||
+        interior_world.player_action()==PlayerAction::Resting||
+        interior_world.player_action()==PlayerAction::Sleeping);
     CityWorld weather_world;
     const float starting_hour=weather_world.environment().time_of_day_hours;
     for(int i=0;i<8900;++i)weather_world.update(0.05f,{0,0});
@@ -241,6 +254,12 @@ int main(){
         }
     }
     assert(crosswalk_count==world.active_chunks().size()*80U);
+    for(const WorldChunk&chunk:world.active_chunks())
+        for(const Box&box:chunk.high_detail_boxes)
+            if(std::abs(box.color.r-0.88f)<1.0e-5f&&
+               std::abs(box.color.g-0.90f)<1.0e-5f&&
+               std::abs(box.color.b-0.88f)<1.0e-5f)
+                assert(std::abs(box.center.y-0.062f)<1.0e-5f);
     std::size_t streetlamp_poles=0,window_panes=0;
     for(const WorldChunk&chunk:world.active_chunks()){
         for(const Box&box:chunk.high_detail_boxes){

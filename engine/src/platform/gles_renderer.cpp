@@ -704,6 +704,12 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
     const int stage=static_cast<int>(world.mission_stage());
     const int time_minute=static_cast<int>(world.environment().time_of_day_hours*60.0f);
     const int weather=static_cast<int>(world.environment().weather);
+    const char* prompt=world.interaction_prompt();
+    std::uint32_t prompt_hash=2166136261U;
+    for(const char*ch=prompt;*ch!='\0';++ch){
+        prompt_hash^=static_cast<std::uint32_t>(static_cast<unsigned char>(*ch));
+        prompt_hash*=16777619U;
+    }
     const float cinematic_time=world.cinematic_time();
     const int cinematic_phase=!world.cinematic_active()?-1:
         (cinematic_time<2.2f?0:(cinematic_time<4.5f?1:(cinematic_time<6.8f?2:3)));
@@ -712,7 +718,8 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
        hud_cached_story_beat_!=static_cast<int>(world.story_beat())||
        hud_cached_minute_!=time_minute||hud_cached_weather_!=weather||
        hud_cached_cinematic_phase_!=cinematic_phase||
-       hud_cached_dialogue_event_!=static_cast<int>(world.voice_event_id())){
+       hud_cached_dialogue_event_!=static_cast<int>(world.voice_event_id())||
+       hud_cached_prompt_hash_!=prompt_hash){
         hud_vertices_.clear();
         hud_vertices_.reserve(36000);
         auto add_vertex=[&](float px,float py,const Color&color){
@@ -792,12 +799,14 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
             hour_value,minute_value,world.weather_name(),temperature);
         draw_text(environment_line,27,188,muted);
         if(world.dialogue_active())draw_text(world.dialogue_caption(),27,214,white);
+        else draw_text(world.interaction_prompt(),27,214,white);
         hud_cached_width_=width_;hud_cached_height_=height_;
         hud_cached_distance_=distance;hud_cached_complete_=complete;hud_cached_stage_=stage;
         hud_cached_story_beat_=static_cast<int>(world.story_beat());
         hud_cached_minute_=time_minute;hud_cached_weather_=weather;
         hud_cached_cinematic_phase_=cinematic_phase;
         hud_cached_dialogue_event_=static_cast<int>(world.voice_event_id());
+        hud_cached_prompt_hash_=prompt_hash;
         hud_vertex_count_=static_cast<GLsizei>(hud_vertices_.size()/10U);
         glBindBuffer(GL_ARRAY_BUFFER,hud_vertex_buffer_);
         glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(hud_vertices_.size()*sizeof(float)),
@@ -902,6 +911,13 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
     const float cam_x=static_cast<float>(width_)*0.84f,cam_y=static_cast<float>(height_)*0.79f;
     disk(cam_x,cam_y,13.0f,{0.025f,0.07f,0.09f,0.20f});
     disk(cam_x,cam_y,5.0f,{0.78f,0.91f,0.94f,0.38f});
+    // Action control at the bottom-right: talk, enter, sit or use room objects.
+    const float action_x=static_cast<float>(width_)-76.0f;
+    const float action_y=static_cast<float>(height_)-78.0f;
+    disk(action_x,action_y+2.0f,42.0f,{0.005f,0.018f,0.026f,0.30f});
+    disk(action_x,action_y,37.0f,{0.10f,0.34f,0.40f,0.78f});
+    disk(action_x,action_y,27.0f,{0.60f,0.84f,0.86f,0.80f});
+    disk(action_x,action_y,19.0f,{0.035f,0.10f,0.12f,0.92f});
     glBindBuffer(GL_ARRAY_BUFFER,control_vertex_buffer_);
     glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(control_vertices_.size()*sizeof(float)),
         control_vertices_.data(),GL_STREAM_DRAW);

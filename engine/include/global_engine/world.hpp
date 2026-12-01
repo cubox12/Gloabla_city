@@ -29,6 +29,8 @@ enum class WeatherKind : std::uint8_t { Clear, Cloudy, Rain, Storm, Fog };
 enum class NpcActivity : std::uint8_t { Commuting, Working, Resting, Socializing, Sheltering, Shopping };
 enum class InteriorKind : std::uint8_t { Home, Shop, Workplace };
 enum class NpcFocus : std::uint8_t { None, Player, Home, Work, Shop, Weather, Traffic, Vehicle, MissionObject, Peer, Count };
+enum class NpcObjectUse : std::uint8_t { None, Desk, Counter, Bed, Phone };
+enum class PlayerAction : std::uint8_t { None, Sitting, Working, Shopping, Resting, Sleeping };
 
 struct BuildingInterior {
     Vec3 center{};
@@ -153,6 +155,13 @@ public:
     float ambient_npc_player_affinity(std::size_t index) const noexcept {
         return ambient_npcs_[index % ambient_npcs_.size()].player_affinity;
     }
+    NpcObjectUse ambient_npc_object_use(std::size_t index) const noexcept {
+        return ambient_npcs_[index % ambient_npcs_.size()].object_use;
+    }
+    bool player_action_active() const noexcept { return player_action_timer_ > 0.0f; }
+    PlayerAction player_action() const noexcept { return player_action_; }
+    bool interact() noexcept;
+    const char* interaction_prompt() const noexcept;
     float ambient_npc_relationship(std::size_t first,std::size_t second) const noexcept {
         const std::size_t a=first%ambient_npcs_.size(),b=second%ambient_npcs_.size();
         return ambient_npcs_[a].relationships[b];
@@ -171,6 +180,7 @@ private:
     struct AmbientNpc {
         Vec3 position{}, route_start{}, route_end{}, facing{0.0f,0.0f,1.0f};
         float speed{1.15f}, animation_phase{0.0f}, pause_timer{0.0f};
+        float routine_offset_hours{0.0f}, speed_variation{1.0f};
         int direction{1};
         NpcActivity activity{NpcActivity::Commuting};
         float routine_pause{0.0f};
@@ -179,6 +189,7 @@ private:
         std::size_t nav_count{0},nav_index{0},building_visits{0};
         bool has_home{false},has_workplace{false},has_shop{false};
         NpcFocus focus{NpcFocus::None};
+        NpcObjectUse object_use{NpcObjectUse::None};
         std::array<std::uint16_t,static_cast<std::size_t>(NpcFocus::Count)> memory_observations{};
         std::array<float,8> relationships{};
         float player_affinity{0.0f},memory_cooldown{0.0f};
@@ -219,6 +230,8 @@ private:
     bool package_delivered_{false};
     float npc_elapsed_{0.0f};
     float intro_elapsed_{0.0f};
+    float player_action_timer_{0.0f};
+    PlayerAction player_action_{PlayerAction::None};
     BuildingInterior player_home_{};
     bool has_player_home_{false};
     EnvironmentState environment_{};

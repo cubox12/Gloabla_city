@@ -361,7 +361,7 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
     chunk.high_detail_boxes.reserve(1024);
     chunk.low_detail_boxes.reserve(256);
     chunk.collision_boxes.reserve(512);
-    chunk.interiors.reserve(3);
+    chunk.interiors.reserve(4);
     const float ox=static_cast<float>(cx)*kChunkSize,oz=static_cast<float>(cz)*kChunkSize;
     chunk.center_x=ox+kChunkSize*0.5f;chunk.center_z=oz+kChunkSize*0.5f;
     auto add=[&](const Box& b,bool low){
@@ -404,10 +404,10 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
         for(float side:{-1.0f,1.0f}){
             for(int stripe=0;stripe<5;++stripe){
                 const float offset=(static_cast<float>(stripe)-2.0f)*0.72f;
-                add({{intersection_x+offset,0.082f,intersection_z+side*5.2f},
-                    {0.27f,0.025f,3.25f},crosswalk_paint,false},true);
-                add({{intersection_x+side*5.2f,0.082f,intersection_z+offset},
-                    {3.25f,0.025f,0.27f},crosswalk_paint,false},true);
+                add({{intersection_x+offset,0.062f,intersection_z+side*5.2f},
+                    {0.27f,0.012f,3.25f},crosswalk_paint,false},true);
+                add({{intersection_x+side*5.2f,0.062f,intersection_z+offset},
+                    {3.25f,0.012f,0.27f},crosswalk_paint,false},true);
             }
         }
     }
@@ -616,7 +616,7 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
         // collision walls with a clear 2.9 m doorway; non-furnished buildings remain solid.
         const Box building{{x,h*0.5f,z},{w,h*0.5f,d},facade,true};
         const float podium_height=district==0?4.2f:(district==1?2.8f:(district==2?2.45f:3.2f));
-        const bool furnished=(seed%3U)!=1U;
+        const bool furnished=(seed%4U)!=0U;
         const float opening_half=1.45f;
         const float wing_half=(w-opening_half)*0.5f;
         InteriorKind room_kind=InteriorKind::Shop;
@@ -976,6 +976,7 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
 void CityWorld::reset(){
     player_position_={};player_velocity_={};player_facing_={0.0f,0.0f,-1.0f};
     player_animation_phase_=0.0f;npc_elapsed_=0.0f;intro_elapsed_=0.0f;
+    player_action_timer_=0.0f;player_action_=PlayerAction::None;
     player_home_={};has_player_home_=false;
     ambient_npcs_={};
     story_beat_=0;story_line_timer_=0.0f;package_delivered_=false;
@@ -1066,6 +1067,10 @@ void CityWorld::initialize_ambient_npcs() noexcept {
         npc.position=position;npc.route_start=start;npc.route_end=end;
         npc.speed=speed;npc.direction=direction;npc.pause_timer=pause;
         npc.animation_phase=static_cast<float>(index)*1.37f;
+        static constexpr float schedule_offsets[8]={-0.14f,0.0f,0.11f,-0.18f,0.16f,-0.07f,0.13f,-0.04f};
+        npc.routine_offset_hours=schedule_offsets[index];
+        npc.speed_variation=0.92f+0.025f*static_cast<float>(index%7U);
+        npc.object_use=NpcObjectUse::None;
         static constexpr float curiosity[8]={0.82f,0.45f,0.66f,0.31f,0.92f,0.56f,0.74f,0.38f};
         static constexpr float sociability[8]={0.42f,0.65f,0.80f,0.52f,0.78f,0.92f,0.35f,0.58f};
         static constexpr float patience[8]={0.65f,0.74f,0.38f,0.82f,0.46f,0.58f,0.77f,0.52f};
@@ -1145,6 +1150,7 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
         npc.nav_points.clear();npc.nav_count=0;npc.nav_index=0;
         npc.destination_interior=destination;
         npc.exiting_building=npc.inside_building;
+        npc.object_use=NpcObjectUse::None;
 
         // Build a local navigation field from the streamed city. Each furnished
         // ground floor becomes one obstacle with a single legal doorway crossing;
@@ -1211,52 +1217,54 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
     };
     for(std::size_t index=0;index<ambient_npcs_.size();++index){
         AmbientNpc&npc=ambient_npcs_[index];
+        const float local_hour=std::fmod(environment_.time_of_day_hours+
+            npc.routine_offset_hours+24.0f,24.0f);
         NpcActivity scheduled=NpcActivity::Resting;
         switch(index){
             case 0:
-                scheduled=((hour>=6.0f&&hour<9.0f)||(hour>=17.0f&&hour<20.0f))?
-                    NpcActivity::Commuting:(hour>=9.0f&&hour<17.0f?
+                scheduled=((local_hour>=6.0f&&local_hour<9.0f)||(local_hour>=17.0f&&local_hour<20.0f))?
+                    NpcActivity::Commuting:(local_hour>=9.0f&&local_hour<17.0f?
                     NpcActivity::Working:NpcActivity::Resting);
                 break;
             case 1:
-                scheduled=(hour>=7.0f&&hour<18.0f)?NpcActivity::Working:
-                    ((hour>=5.0f&&hour<7.0f)||(hour>=18.0f&&hour<20.0f)?
+                scheduled=(local_hour>=7.0f&&local_hour<18.0f)?NpcActivity::Working:
+                    ((local_hour>=5.0f&&local_hour<7.0f)||(local_hour>=18.0f&&local_hour<20.0f)?
                     NpcActivity::Commuting:NpcActivity::Resting);
                 break;
             case 2:
-                scheduled=(hour>=6.0f&&hour<12.0f)?NpcActivity::Working:
-                    ((hour>=12.0f&&hour<13.0f)?NpcActivity::Shopping:
-                    (hour>=13.0f&&hour<14.0f?NpcActivity::Working:
-                    (hour>=14.0f&&hour<15.0f?NpcActivity::Socializing:
-                    (hour>=15.0f&&hour<19.0f?NpcActivity::Working:NpcActivity::Resting))));
+                scheduled=(local_hour>=6.0f&&local_hour<12.0f)?NpcActivity::Working:
+                    ((local_hour>=12.0f&&local_hour<13.0f)?NpcActivity::Shopping:
+                    (local_hour>=13.0f&&local_hour<14.0f?NpcActivity::Working:
+                    (local_hour>=14.0f&&local_hour<15.0f?NpcActivity::Socializing:
+                    (local_hour>=15.0f&&local_hour<19.0f?NpcActivity::Working:NpcActivity::Resting))));
                 break;
             case 3:
-                scheduled=(hour>=7.0f&&hour<9.0f)?NpcActivity::Commuting:
-                    ((hour>=9.0f&&hour<12.0f)?NpcActivity::Working:
-                    ((hour>=12.0f&&hour<13.0f)?NpcActivity::Shopping:
-                    ((hour>=13.0f&&hour<17.0f)?NpcActivity::Working:
-                    ((hour>=17.0f&&hour<21.0f)?NpcActivity::Socializing:NpcActivity::Resting))));
+                scheduled=(local_hour>=7.0f&&local_hour<9.0f)?NpcActivity::Commuting:
+                    ((local_hour>=9.0f&&local_hour<12.0f)?NpcActivity::Working:
+                    ((local_hour>=12.0f&&local_hour<13.0f)?NpcActivity::Shopping:
+                    ((local_hour>=13.0f&&local_hour<17.0f)?NpcActivity::Working:
+                    ((local_hour>=17.0f&&local_hour<21.0f)?NpcActivity::Socializing:NpcActivity::Resting))));
                 break;
             case 4:
-                scheduled=(hour>=7.0f&&hour<9.0f)?NpcActivity::Commuting:
-                    ((hour>=9.0f&&hour<12.0f)?NpcActivity::Working:
-                    ((hour>=12.0f&&hour<13.0f)?NpcActivity::Shopping:
-                    ((hour>=13.0f&&hour<15.0f)?NpcActivity::Working:
-                    ((hour>=15.0f&&hour<20.0f)?NpcActivity::Socializing:NpcActivity::Resting))));
+                scheduled=(local_hour>=7.0f&&local_hour<9.0f)?NpcActivity::Commuting:
+                    ((local_hour>=9.0f&&local_hour<12.0f)?NpcActivity::Working:
+                    ((local_hour>=12.0f&&local_hour<13.0f)?NpcActivity::Shopping:
+                    ((local_hour>=13.0f&&local_hour<15.0f)?NpcActivity::Working:
+                    ((local_hour>=15.0f&&local_hour<20.0f)?NpcActivity::Socializing:NpcActivity::Resting))));
                 break;
             case 5:
-                scheduled=(hour>=6.0f&&hour<14.0f)?NpcActivity::Working:
-                    ((hour>=14.0f&&hour<17.0f)?NpcActivity::Socializing:NpcActivity::Resting);
+                scheduled=(local_hour>=6.0f&&local_hour<14.0f)?NpcActivity::Working:
+                    ((local_hour>=14.0f&&local_hour<17.0f)?NpcActivity::Socializing:NpcActivity::Resting);
                 break;
             case 6:
-                scheduled=(hour>=6.0f&&hour<8.0f)?NpcActivity::Commuting:
-                    ((hour>=8.0f&&hour<16.0f)?NpcActivity::Working:
-                    ((hour>=16.0f&&hour<21.0f)?NpcActivity::Socializing:NpcActivity::Resting));
+                scheduled=(local_hour>=6.0f&&local_hour<8.0f)?NpcActivity::Commuting:
+                    ((local_hour>=8.0f&&local_hour<16.0f)?NpcActivity::Working:
+                    ((local_hour>=16.0f&&local_hour<21.0f)?NpcActivity::Socializing:NpcActivity::Resting));
                 break;
             default:
-                scheduled=(hour>=7.0f&&hour<9.0f)?NpcActivity::Shopping:
-                    ((hour>=9.0f&&hour<18.0f)?NpcActivity::Working:
-                    ((hour>=18.0f&&hour<22.0f)?NpcActivity::Socializing:NpcActivity::Resting));
+                scheduled=(local_hour>=7.0f&&local_hour<9.0f)?NpcActivity::Shopping:
+                    ((local_hour>=9.0f&&local_hour<18.0f)?NpcActivity::Working:
+                    ((local_hour>=18.0f&&local_hour<22.0f)?NpcActivity::Socializing:NpcActivity::Resting));
                 break;
         }
         const bool seek_shelter=environment_.rain_intensity>0.48f&&
@@ -1264,7 +1272,7 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
         if(seek_shelter)scheduled=NpcActivity::Sheltering;
         const BuildingInterior*destination=&npc.workplace;
         if(scheduled==NpcActivity::Resting||
-           (scheduled==NpcActivity::Commuting&&hour>=16.0f))destination=&npc.home;
+           (scheduled==NpcActivity::Commuting&&local_hour>=16.0f))destination=&npc.home;
         else if(scheduled==NpcActivity::Shopping||scheduled==NpcActivity::Socializing||
                 scheduled==NpcActivity::Sheltering)destination=&npc.shop;
         const bool schedule_changed=!npc.routine_initialized||npc.activity!=scheduled;
@@ -1277,7 +1285,7 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
                 begin_trip(npc,*destination);
             npc.routine_initialized=true;
         }
-        npc.animation_phase+=dt*(npc.walking?7.2f:(0.42f+npc.curiosity*0.55f));
+        npc.animation_phase+=dt*(npc.walking?7.2f:(0.42f+npc.curiosity*0.55f))*npc.speed_variation;
         const float dx=player_position_.x-npc.position.x;
         const float dz=player_position_.z-npc.position.z;
         const float distance_squared=dx*dx+dz*dz;
@@ -1330,7 +1338,7 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
         }else if(scheduled==NpcActivity::Shopping||scheduled==NpcActivity::Socializing||
                  scheduled==NpcActivity::Sheltering)next_focus=NpcFocus::Shop;
         else if(scheduled==NpcActivity::Resting||
-                (scheduled==NpcActivity::Commuting&&hour>=16.0f))next_focus=NpcFocus::Home;
+                (scheduled==NpcActivity::Commuting&&local_hour>=16.0f))next_focus=NpcFocus::Home;
         else next_focus=NpcFocus::Work;
 
         if(next_focus!=npc.focus){
@@ -1380,17 +1388,20 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
                     const bool still_inside=room_dx<npc.current_interior.half_width-0.15f&&
                         room_dz>-npc.current_interior.half_depth+0.15f&&
                         room_dz<npc.current_interior.half_depth-0.15f;
-                    if(!still_inside){npc.inside_building=false;npc.exiting_building=false;}
+                    if(!still_inside){npc.inside_building=false;npc.exiting_building=false;
+                        npc.object_use=NpcObjectUse::None;}
                 }
                 if(npc.nav_index>=npc.nav_count){
                     npc.inside_building=true;
                     npc.current_interior=npc.destination_interior;
+                    npc.object_use=npc.current_interior.kind==InteriorKind::Workplace?NpcObjectUse::Desk:
+                        (npc.current_interior.kind==InteriorKind::Shop?NpcObjectUse::Counter:NpcObjectUse::Bed);
                     ++npc.building_visits;
                     npc.nav_points.clear();npc.nav_count=0;npc.nav_index=0;npc.walking=false;
                 }
                 continue;
             }
-            float speed=npc.speed*(0.90f+0.20f*npc.patience);
+            float speed=npc.speed*npc.speed_variation*(0.90f+0.20f*npc.patience);
             if(npc.activity==NpcActivity::Commuting)speed*=1.30f;
             else if(npc.activity==NpcActivity::Working)speed*=0.86f;
             else if(npc.activity==NpcActivity::Shopping)speed*=0.82f;
@@ -1552,6 +1563,105 @@ const char* CityWorld::dialogue_caption() const noexcept {
     return dialogue_phase_==0U?"":lines[dialogue_line_id_%16U];
 }
 
+bool CityWorld::interact() noexcept {
+    if(cinematic_active()||dialogue_phase_!=0U)return false;
+    if(player_inside_interior()){
+        for(const WorldChunk&chunk:active_chunks_)for(const BuildingInterior&room:chunk.interiors){
+            const float dx=std::abs(player_position_.x-room.center.x);
+            const float dz=std::abs(player_position_.z-room.center.z);
+            if(dx>=room.half_width-0.45f||dz>=room.half_depth-0.45f)continue;
+            if(room.kind==InteriorKind::Workplace)player_action_=PlayerAction::Working;
+            else if(room.kind==InteriorKind::Shop)player_action_=PlayerAction::Shopping;
+            else player_action_=(environment_.time_of_day_hours>=21.0f||
+                environment_.time_of_day_hours<6.0f)?PlayerAction::Sleeping:PlayerAction::Resting;
+            player_action_timer_=5.0f;player_velocity_={};return true;
+        }
+    }
+    const BuildingInterior*door=nullptr;
+    float door_distance=2.8f*2.8f;
+    for(const WorldChunk&chunk:active_chunks_)for(const BuildingInterior&room:chunk.interiors){
+        const float dx=room.entrance.x-player_position_.x;
+        const float dz=room.entrance.z-player_position_.z;
+        const float d=dx*dx+dz*dz;
+        if(d<door_distance){door_distance=d;door=&room;}
+    }
+    if(door){
+        player_position_=door->inside;player_velocity_={};player_action_=PlayerAction::None;
+        player_action_timer_=0.0f;sync_chunks();return true;
+    }
+    std::size_t nearest=ambient_npcs_.size();
+    float nearest_squared=5.8f*5.8f;
+    for(std::size_t i=0;i<ambient_npcs_.size();++i){
+        AmbientNpc&npc=ambient_npcs_[i];if(npc.inside_building)continue;
+        const float dx=npc.position.x-player_position_.x;
+        const float dz=npc.position.z-player_position_.z;
+        const float d=dx*dx+dz*dz;
+        if(d<nearest_squared){nearest_squared=d;nearest=i;}
+    }
+    if(nearest<ambient_npcs_.size()){
+        AmbientNpc&npc=ambient_npcs_[nearest];
+        npc.greeted_player=true;npc.watching=true;npc.walking=false;
+        const float dx=player_position_.x-npc.position.x;
+        const float dz=player_position_.z-npc.position.z;
+        const float length=std::sqrt(std::max(nearest_squared,1.0e-5f));
+        npc.facing={dx/length,0.0f,dz/length};
+        dialogue_npc_index_=nearest;dialogue_phase_=1U;dialogue_timer_=3.8f;
+        dialogue_cooldown_=26.0f;
+        switch(mission_stage_){
+            case MissionStage::FindVehicle:dialogue_line_id_=6U;break;
+            case MissionStage::DeliverPackage:dialogue_line_id_=7U;break;
+            case MissionStage::DeliveryAftermath:dialogue_line_id_=8U;break;
+            case MissionStage::MeetMara:dialogue_line_id_=9U;break;
+            case MissionStage::RecoverEvidence:dialogue_line_id_=10U;break;
+            case MissionStage::ReachSafehouse:dialogue_line_id_=11U;break;
+            case MissionStage::ReachMarket:dialogue_line_id_=12U;break;
+            default:
+                if(environment_.rain_intensity>0.25f)dialogue_line_id_=2U;
+                else if(npc.sociability>0.70f)dialogue_line_id_=3U;
+                else if(npc.curiosity>0.70f)dialogue_line_id_=1U;
+                else dialogue_line_id_=0U;
+                break;
+        }
+        voice_speaker_id_=static_cast<int>(nearest);++voice_event_id_;
+        player_action_=PlayerAction::None;player_action_timer_=0.0f;
+        return true;
+    }
+    float best=2.2f*2.2f;bool found=false;
+    for(const WorldChunk&chunk:active_chunks_){
+        const float bx=static_cast<float>(chunk.x)*kChunkSize+6.65f;
+        const float bz=static_cast<float>(chunk.z)*kChunkSize+11.0f;
+        const float dx=bx-player_position_.x,dz=bz-player_position_.z;
+        if(dx*dx+dz*dz<best){best=dx*dx+dz*dz;found=true;}
+    }
+    if(found){
+        player_action_=PlayerAction::Sitting;player_action_timer_=6.0f;
+        player_velocity_={};return true;
+    }
+    return false;
+}
+const char* CityWorld::interaction_prompt() const noexcept {
+    if(cinematic_active())return "ESPERA A QUE TERMINE LA INTRO";
+    if(dialogue_phase_!=0U)return "CONVERSANDO CON UN VECINO";
+    if(player_inside_interior())return "USAR MOBILIARIO";
+    for(const WorldChunk&chunk:active_chunks_)for(const BuildingInterior&room:chunk.interiors){
+        const float dx=room.entrance.x-player_position_.x;
+        const float dz=room.entrance.z-player_position_.z;
+        if(dx*dx+dz*dz<2.8f*2.8f)return "ENTRAR AL EDIFICIO";
+    }
+    for(const AmbientNpc&npc:ambient_npcs_){
+        if(npc.inside_building)continue;
+        const float dx=npc.position.x-player_position_.x;
+        const float dz=npc.position.z-player_position_.z;
+        if(dx*dx+dz*dz<5.8f*5.8f)return "HABLAR CON VECINO";
+    }
+    for(const WorldChunk&chunk:active_chunks_){
+        const float bx=static_cast<float>(chunk.x)*kChunkSize+6.65f;
+        const float bz=static_cast<float>(chunk.z)*kChunkSize+11.0f;
+        const float dx=bx-player_position_.x,dz=bz-player_position_.z;
+        if(dx*dx+dz*dz<2.2f*2.2f)return "SENTARSE EN BANCA";
+    }
+    return "EXPLORA EL BARRIO";
+}
 const char* CityWorld::mission_instruction() const noexcept {
     switch(mission_stage_){
         case MissionStage::FindVehicle:return "AUTO AZUL: RECOGE EL SOBRE.";
@@ -1585,7 +1695,15 @@ bool CityWorld::collides_with_building(const Vec3&p)const noexcept{
 void CityWorld::update(float delta,const InputState&input){
     const float dt=std::max(0.0f,std::min(delta,0.05f));npc_elapsed_+=dt;
     update_environment(dt);
-    // Any deliberate movement input dismisses the opening sequence immediately.
+    if(player_action_timer_>0.0f){
+        if(std::abs(input.move_x)+std::abs(input.move_z)>0.12f){
+            player_action_timer_=0.0f;player_action_=PlayerAction::None;
+        }else{
+            player_action_timer_=std::max(0.0f,player_action_timer_-dt);
+            if(player_action_timer_<=0.0f)player_action_=PlayerAction::None;
+        }
+    }
+    // Any deliberate movement input dismisses the opening sequence immediately;
     if(cinematic_active()&&std::abs(input.move_x)+std::abs(input.move_z)>0.12f)
         intro_elapsed_=9.0f;
     float ix=cinematic_active()?0.0f:clamp_input(input.move_x);
@@ -1747,9 +1865,18 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         out.push_back(shadow);
     };
     contact_shadow(player_position_,0.43f,0.34f,0.34f);
-    const AnimationClip player_clip=dialogue_phase_==2U?AnimationClip::Talk:
+    AnimationClip player_clip=dialogue_phase_==2U?AnimationClip::Talk:
         (player_speed>5.0f?AnimationClip::Run:
         (player_speed>0.10f?AnimationClip::Walk:AnimationClip::Idle));
+    if(player_action_timer_>0.0f&&player_speed<0.10f){
+        switch(player_action_){
+            case PlayerAction::Sitting:case PlayerAction::Resting:player_clip=AnimationClip::Sit;break;
+            case PlayerAction::Working:player_clip=AnimationClip::Work;break;
+            case PlayerAction::Shopping:player_clip=AnimationClip::Shop;break;
+            case PlayerAction::Sleeping:player_clip=AnimationClip::Sleep;break;
+            default:break;
+        }
+    }
     append_humanoid(out,player_position_,{0.12f,0.35f,0.62f,1},{0.12f,0.15f,0.19f,1},
         player_facing_,player_animation_phase_,
         std::min(1.0f,player_speed/kMoveSpeed),true,
@@ -1833,6 +1960,19 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         append_humanoid(out,npc.position,shirt,pants,npc.facing,
             npc.animation_phase,intensity,detailed_face,npc_skin[i],npc_hair[i],
             static_cast<int>((i+1U)%5U),npc_height[i],npc_width[i],npc_clip);
+        if(npc.object_use==NpcObjectUse::Desk||npc.object_use==NpcObjectUse::Counter){
+            const Vec3 right{npc.facing.z,0.0f,-npc.facing.x};
+            const Vec3 hand=npc.position+right*0.27f+npc.facing*0.22f+Vec3{0,0.95f,0};
+            const Color prop_color=npc.object_use==NpcObjectUse::Desk?
+                Color{0.16f,0.22f,0.27f,1}:Color{0.55f,0.32f,0.16f,1};
+            Box prop{hand,{0.13f,0.035f,0.095f},prop_color,false};
+            prop.shape=GeometryShape::SoftBox;
+            prop.yaw=std::atan2(npc.facing.x,npc.facing.z);
+            out.push_back(prop);
+            if(npc.object_use==NpcObjectUse::Desk)
+                out.push_back({hand+Vec3{0,0.045f,0},{0.095f,0.008f,0.065f},
+                    {0.78f,0.82f,0.77f,1},false});
+        }
         if(environment_.rain_intensity>0.42f&&npc.sheltering){
             const Vec3 umbrella{npc.position.x,npc.position.y+2.28f,npc.position.z};
             Box canopy{umbrella,{0.72f,0.12f,0.72f},{0.12f,0.20f,0.27f,1},false};

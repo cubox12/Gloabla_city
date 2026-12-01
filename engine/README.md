@@ -83,3 +83,12 @@ The world grid is finite and generated on demand. The renderer remains an origin
 - Initial dynamic-geometry reserve is reduced to avoid holding several extra MiB when idle. Existing chunk LOD and frustum culling remain enabled.
 
 - The streamed city bounds grow from 4,096 × 4,096 to 6,144 × 6,144 world units (96 × 96 chunks). The active 5 × 5 chunk window stays unchanged, so the larger world does not multiply resident chunk memory.
+
+
+## Acciones directas, variedad de residentes e interiores
+
+El boton de accion tactil permite iniciar conversaciones con vecinos, entrar por puertas y activar acciones dentro de viviendas, comercios y oficinas. Nico cambia a animaciones de descanso, trabajo, compras o sueño; los residentes mantienen horarios ligeramente distintos y registran si estan usando una cama, mostrador o escritorio. Las conversaciones siguen usando TTS del dispositivo Android y los dialogos existentes, ligados a la historia y misiones.
+
+Se eleva la proporcion de edificios con planta baja amueblada y accesible a cerca del 75%. Las marcas de los cruces peatonales se bajan para quedar mas cerca del nivel del asfalto. El ciclo de dia y noche se conserva en unos 45 minutos reales por jornada; el renderer ya selecciona sombras de 768/1024/1536 px, distancias de dibujo y luces locales segun el hardware.
+
+Limitaciones: el dialogo sigue siendo corto y guionizado, no una conversacion libre; las voces dependen del motor TTS y los paquetes instalados en Android. Los objetos se representan con animaciones y props ligeros, no con fisica completa. La ciudad mantiene una simulacion de ocho residentes cercanos y no guarda rutinas persistentes fuera del area activa.

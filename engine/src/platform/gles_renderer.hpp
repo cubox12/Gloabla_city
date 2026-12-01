@@ -2,6 +2,7 @@
 #include "global_engine/world.hpp"
 #include <GLES3/gl3.h>
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 namespace global_engine::platform {
@@ -37,6 +38,7 @@ private:
     int hud_cached_width_{0},hud_cached_height_{0},hud_cached_distance_{-1},hud_cached_stage_{-1};
     int hud_cached_story_beat_{-1},hud_cached_minute_{-1},hud_cached_weather_{-1},hud_cached_cinematic_phase_{-1};
     int hud_cached_dialogue_event_{-1};
+    std::uint32_t hud_cached_prompt_hash_{0};
     GLsizei shadow_map_size_{1536};
     float render_distance_{205.0f},shadow_distance_{145.0f},high_detail_distance_{105.0f};
     std::size_t local_light_limit_{8U};
