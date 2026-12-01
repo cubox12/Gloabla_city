@@ -475,10 +475,11 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
                 const float wx=upper_x+offset*upper_w;
                 const bool warm=(hash_cell(gx+col,gz+floor,91)&7U)==0U;
                 const Color pane=warm?warm_glass:glass;
-                add({{wx,y,front_z},{0.77f,0.86f,0.035f},window_frame,false},false);
-                add({{wx,y,back_z},{0.77f,0.86f,0.035f},window_frame,false},false);
-                add({{wx,y,front_z-0.055f},{0.68f,0.77f,0.045f},pane,false},false);
-                add({{wx,y,back_z+0.055f},{0.68f,0.77f,0.045f},pane,false},false);
+                // One tinted pane per facade replaces the previous four-piece
+                // frame+glass stack. It keeps the window read at street distance
+                // while halving the vertex-heavy repeated facade geometry.
+                add({{wx,y,front_z-0.025f},{0.70f,0.79f,0.04f},pane,false},false);
+                add({{wx,y,back_z+0.025f},{0.70f,0.79f,0.04f},pane,false},false);
             }
             const int side_columns=window_columns==3?1:2;
             for(int col=0;col<side_columns;++col){
@@ -488,10 +489,8 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
                 const Color pane=warm?warm_glass:glass;
                 const float left_x=upper_x-upper_w-0.045f;
                 const float right_x=upper_x+upper_w+0.045f;
-                add({{left_x,y,wz},{0.035f,0.86f,0.77f},window_frame,false},false);
-                add({{right_x,y,wz},{0.035f,0.86f,0.77f},window_frame,false},false);
-                add({{left_x-0.055f,y,wz},{0.045f,0.77f,0.68f},pane,false},false);
-                add({{right_x+0.055f,y,wz},{0.045f,0.77f,0.68f},pane,false},false);
+                add({{left_x-0.025f,y,wz},{0.04f,0.79f,0.70f},pane,false},false);
+                add({{right_x+0.025f,y,wz},{0.04f,0.79f,0.70f},pane,false},false);
             }
         }
         // Selected floors get projecting balconies with a slab, glass rail and metal cap.
@@ -878,7 +877,7 @@ void CityWorld::update(float delta,const InputState&input){
         story_beat_=5;story_line_timer_=0.0f;
     }else if(mission_stage_==MissionStage::MeetMara&&mission_distance_<=kMissionCompleteRadius){
         mission_stage_=MissionStage::RecoverEvidence;
-        mission_target_={256.0f,0.0f,-192.0f};
+        mission_target_={288.0f,0.0f,-192.0f};
         story_beat_=10;story_line_timer_=0.0f;
     }else if(mission_stage_==MissionStage::RecoverEvidence&&mission_distance_<=kMissionCompleteRadius){
         mission_stage_=MissionStage::ReachSafehouse;
