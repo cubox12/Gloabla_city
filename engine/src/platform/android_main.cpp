@@ -397,7 +397,7 @@ extern "C" void android_main(android_app* app) {
                 if(current_stage==MissionStage::DeliverPackage)s.audio.play(0);
                 else if(current_stage==MissionStage::Completed)s.audio.play(1);
                 s.step_elapsed=0.0f;
-            }else if(std::abs(s.input.move_x)+std::abs(s.input.move_z)>0.25f){
+            }else if(!s.world.cinematic_active()&&std::abs(s.input.move_x)+std::abs(s.input.move_z)>0.25f){
                 s.step_elapsed+=dt;
                 if(s.step_elapsed>=0.46f){s.audio.play(2);s.step_elapsed=0.0f;}
             }else s.step_elapsed=0.0f;
