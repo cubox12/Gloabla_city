@@ -38,11 +38,13 @@ int main(){
     const HumanoidPose sit_pose=evaluate_humanoid_pose(AnimationClip::Sit,1.5707963f,1.0f);
     const HumanoidPose sleep_pose=evaluate_humanoid_pose(AnimationClip::Sleep,1.5707963f,1.0f);
     const HumanoidPose talk_pose=evaluate_humanoid_pose(AnimationClip::Talk,1.5707963f,1.0f);
+    const HumanoidPose punch_pose=evaluate_humanoid_pose(AnimationClip::Punch,1.5707963f,1.0f);
     assert(run_pose.left_hip_swing>walk_pose.left_hip_swing);
     assert(work_pose.left_arm_swing!=0.0f&&work_pose.right_arm_swing!=0.0f);
     assert(sit_pose.left_knee_bend>0.0f&&sit_pose.right_knee_bend>0.0f);
     assert(sleep_pose.body_bob>0.0f);
     assert(talk_pose.right_arm_swing>0.0f&&talk_pose.torso_lean>0.0f);
+    assert(punch_pose.right_arm_swing>0.0f&&punch_pose.torso_lean>0.0f);
     const VirtualStickLayout stick=virtual_stick_layout(2400,1080);
     assert(stick.radius>58.0f);
     assert(is_virtual_stick_touch(stick.center_x,stick.center_y,2400,1080));
@@ -309,6 +311,9 @@ int main(){
         if(distance<2.15f)break;
         combat_world.update(1.0f/60.0f,{dx/distance,dz/distance});
     }
+    for(int settle=0;settle<600&&!combat_world.player_combat_ready();++settle)
+        combat_world.update(1.0f/60.0f,{0,0});
+    assert(combat_world.player_combat_ready());
     assert(combat_world.attack());
     assert(combat_world.combat_hit_count()==1U);
     assert(std::string(combat_world.combat_feedback())=="GOLPE CONECTADO");

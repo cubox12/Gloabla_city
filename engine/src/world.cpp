@@ -1171,6 +1171,7 @@ void CityWorld::reset(){
     police_forward_={1.0f,0.0f,0.0f};police_heading_=0.0f;police_speed_=0.0f;
     police_contact_timer_=0.0f;police_arrest_feedback_timer_=0.0f;police_active_=false;
     combat_cooldown_=0.0f;combat_feedback_timer_=0.0f;combat_hit_flash_timer_=0.0f;
+    combat_swing_timer_=0.0f;combat_swing_phase_=0.0f;
     combat_hit_count_=0;combat_last_attack_hit_=false;combat_effect_position_={};
     mission_target_=vehicle_position_;
     mission_distance_=std::sqrt(mission_target_.x*mission_target_.x+
@@ -1899,7 +1900,8 @@ const char* CityWorld::combat_feedback() const noexcept {
 bool CityWorld::attack() noexcept {
     if(!player_combat_ready())return false;
     combat_cooldown_=0.48f;combat_feedback_timer_=1.10f;
-    combat_hit_flash_timer_=0.20f;combat_last_attack_hit_=false;
+    combat_hit_flash_timer_=0.20f;combat_swing_timer_=0.34f;combat_swing_phase_=0.0f;
+    combat_last_attack_hit_=false;
     const float facing_length=std::sqrt(player_facing_.x*player_facing_.x+
         player_facing_.z*player_facing_.z);
     const Vec3 forward=facing_length>1.0e-4f?
@@ -2139,6 +2141,10 @@ void CityWorld::update(float delta,const InputState&input){
     combat_cooldown_=std::max(0.0f,combat_cooldown_-dt);
     combat_feedback_timer_=std::max(0.0f,combat_feedback_timer_-dt);
     combat_hit_flash_timer_=std::max(0.0f,combat_hit_flash_timer_-dt);
+    if(combat_swing_timer_>0.0f){
+        combat_swing_timer_=std::max(0.0f,combat_swing_timer_-dt);
+        combat_swing_phase_+=dt*12.0f;
+    }
     police_arrest_feedback_timer_=std::max(0.0f,police_arrest_feedback_timer_-dt);
     update_environment(dt);
     if(player_action_timer_>0.0f){
@@ -2342,9 +2348,10 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
             default:break;
         }
     }
+    if(combat_swing_timer_>0.0f)player_clip=AnimationClip::Punch;
     if(!player_vehicle_occupied_){
         append_humanoid(out,player_position_,{0.12f,0.35f,0.62f,1},{0.12f,0.15f,0.19f,1},
-            player_facing_,player_animation_phase_,
+            player_facing_,combat_swing_timer_>0.0f?combat_swing_phase_:player_animation_phase_,
             std::min(1.0f,player_speed/kMoveSpeed),true,
             {0.72f,0.52f,0.39f,1},{0.055f,0.045f,0.040f,1},0,1.0f,1.0f,player_clip);
     }
@@ -2639,6 +2646,8 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         }
         part(0.0f,0.46f,0.0f,2.18f,0.12f,0.98f,{0.10f,0.12f,0.14f,1});
         if(police){
+            part(0.05f,0.91f,-0.955f,0.72f,0.10f,0.045f,{0.78f,0.82f,0.84f,1});
+            part(0.05f,0.91f,0.955f,0.72f,0.10f,0.045f,{0.78f,0.82f,0.84f,1});
             part(-0.12f,1.70f,0.0f,0.37f,0.075f,0.23f,{0.07f,0.08f,0.09f,1});
             const float pulse=0.5f+0.5f*std::sin(police_siren_phase_*5.0f);
             part(-0.12f,1.80f,-0.17f,0.18f,0.085f,0.14f,

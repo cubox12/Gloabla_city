@@ -166,7 +166,8 @@ public:
     bool interact() noexcept;
     bool attack() noexcept;
     bool player_combat_ready() const noexcept {
-        return !cinematic_active() && dialogue_phase_==0U && !player_vehicle_occupied_ && combat_cooldown_<=0.0f;
+        return !cinematic_active() && dialogue_phase_==0U && player_action_timer_<=0.0f &&
+            !player_vehicle_occupied_ && combat_cooldown_<=0.0f;
     }
     std::uint8_t combat_hit_count() const noexcept { return combat_hit_count_; }
     const char* combat_feedback() const noexcept;
@@ -260,6 +261,7 @@ private:
     float police_contact_timer_{0.0f},police_arrest_feedback_timer_{0.0f};
     bool police_active_{false};
     float combat_cooldown_{0.0f},combat_feedback_timer_{0.0f},combat_hit_flash_timer_{0.0f};
+    float combat_swing_timer_{0.0f},combat_swing_phase_{0.0f};
     std::uint8_t combat_hit_count_{0};
     bool combat_last_attack_hit_{false};
     Vec3 combat_effect_position_{};

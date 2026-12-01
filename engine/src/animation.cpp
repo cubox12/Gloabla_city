@@ -55,6 +55,14 @@ HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensi
             pose.torso_lean=0.025f+0.025f*std::sin(phase*1.25f);
             pose.body_bob=0.006f*std::sin(phase*2.5f);
             break;
+        case AnimationClip::Punch:{
+            const float strike=std::sin(std::max(0.0f,std::min(pi,phase)));
+            pose.right_arm_swing=-0.18f+0.88f*strike*amount;
+            pose.left_arm_swing=0.12f*strike*amount;
+            pose.torso_lean=0.12f*strike*amount;
+            pose.body_bob=0.018f*strike*amount;
+            break;
+        }
         default:
             pose.left_arm_swing=0.012f*std::sin(phase*0.8f);
             pose.right_arm_swing=-pose.left_arm_swing;

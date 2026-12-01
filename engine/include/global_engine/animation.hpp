@@ -2,7 +2,7 @@
 #include <cstdint>
 
 namespace global_engine {
-enum class AnimationClip : std::uint8_t { Idle, Walk, Run, Sit, Work, Shop, Sleep, Talk };
+enum class AnimationClip : std::uint8_t { Idle, Walk, Run, Sit, Work, Shop, Sleep, Talk, Punch };
 struct HumanoidPose {
     float body_bob{0.0f};
     float left_hip_swing{0.0f}, right_hip_swing{0.0f};
