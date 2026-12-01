@@ -360,6 +360,21 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
     for(float side:{-0.70f,0.70f})
         add({{bench_x+side,0.31f,bench_z},{0.075f,0.31f,0.075f},bench_metal,false},true);
 
+    auto add_street_lamps=[&](float lot_x,float lot_z){
+        for(int side=-1;side<=1;side+=2){
+            const float tx=lot_x+static_cast<float>(side)*10.8f;
+            const float tz=lot_z;
+            Box pole{{tx,2.05f,tz},{0.075f,2.05f,0.075f},{0.26f,0.28f,0.29f,1},false};
+            pole.shape=GeometryShape::Cylinder;add(pole,false);
+            Box arm{{tx+static_cast<float>(side)*0.66f,4.02f,tz},
+                {0.075f,0.68f,0.075f},{0.26f,0.28f,0.29f,1},false};
+            arm.shape=GeometryShape::Cylinder;arm.yaw=1.5707963f;arm.pitch=1.5707963f;
+            add(arm,false);
+            add({{tx+static_cast<float>(side)*1.25f,3.92f,tz},
+                {0.13f,0.27f,0.31f},{0.91f,0.82f,0.62f,1},false},false);
+        }
+    };
+
     for(int bx=0;bx<2;++bx)for(int bz=0;bz<2;++bz){
         const int gx=cx*2+bx,gz=cz*2+bz;
         const std::uint32_t seed=hash_cell(gx,gz,17);
@@ -367,6 +382,70 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
         const float lot_jitter_z=(unit_random(seed^0x55U)-0.5f)*2.8f;
         const float x=ox+16.0f+static_cast<float>(bx)*32.0f+lot_jitter_x;
         const float z=oz+16.0f+static_cast<float>(bz)*32.0f+lot_jitter_z;
+        const std::uint32_t lot_variant=hash_cell(gx,gz,0x51);
+        const bool courtyard=(district==3&&bx==0&&bz==1&&
+            ((lot_variant%7U)==0U||(cx==1&&cz==5)));
+        const bool loading_yard=(district==1&&bx==1&&bz==0&&
+            (lot_variant%6U)==0U&&!(cx==4&&cz==-3));
+        const bool market_square=(district==4&&bx==0&&bz==0&&
+            ((lot_variant%9U)==0U||(cx==0&&cz==-5)));
+        if(courtyard){
+            // Not every residential block is a building: this parcel becomes a
+            // shared courtyard with a fountain, planted beds and a clear walkway.
+            add({{x,0.065f,z},{6.2f,0.065f,6.2f},{0.54f,0.52f,0.43f,1},false},true);
+            add({{x,0.14f,z},{0.75f,0.025f,5.2f},{0.73f,0.68f,0.55f,1},false},true);
+            Box basin{{x,0.30f,z},{1.18f,0.24f,1.18f},{0.43f,0.45f,0.42f,1},false};
+            basin.shape=GeometryShape::Cylinder;add(basin,true);
+            Box water{{x,0.55f,z},{0.82f,0.035f,0.82f},{0.13f,0.39f,0.52f,1},false};
+            water.shape=GeometryShape::Cylinder;add(water,true);
+            for(float side:{-1.0f,1.0f}){
+                add({{x+side*4.0f,0.36f,z+3.8f},{0.78f,0.28f,0.70f},
+                    {0.34f,0.19f,0.12f,1},false},true);
+                Box shrub{{x+side*4.0f,0.94f,z+3.8f},{0.65f,0.62f,0.62f},
+                    {0.15f,0.37f,0.21f,1},false};
+                shrub.shape=GeometryShape::Foliage;add(shrub,true);
+            }
+            add({{x-3.8f,0.52f,z-3.5f},{1.1f,0.12f,0.30f},
+                {0.36f,0.22f,0.13f,1},false},true);
+            add_street_lamps(x,z);
+            continue;
+        }
+        if(loading_yard){
+            // Loading yards replace a standard shop block with a wider service apron.
+            add({{x,0.055f,z},{6.5f,0.055f,6.5f},{0.38f,0.40f,0.39f,1},false},true);
+            for(int container=0;container<2;++container){
+                const float cx_box=x+(container==0?-2.35f:2.35f);
+                const Color container_color=container==0?
+                    Color{0.20f,0.34f,0.39f,1}:Color{0.48f,0.28f,0.17f,1};
+                Box freight{{cx_box,1.45f,z},{1.85f,1.40f,1.75f},container_color,false};
+                freight.shape=GeometryShape::SoftBox;add(freight,true);
+                for(int rib=0;rib<5;++rib)
+                    add({{cx_box-1.42f+static_cast<float>(rib)*0.71f,1.45f,z-1.77f},
+                        {0.035f,1.14f,0.025f},{0.67f,0.65f,0.57f,1},false},false);
+            }
+            add({{x,3.05f,z+2.1f},{5.3f,0.10f,0.12f},{0.20f,0.23f,0.24f,1},false},true);
+            add_street_lamps(x,z);
+            continue;
+        }
+        if(market_square){
+            // A market parcel becomes stalls and open walking space instead of a
+            // fourth generic facade; the central market has a larger canopy landmark.
+            add({{x,0.055f,z},{6.4f,0.055f,6.4f},{0.48f,0.43f,0.34f,1},false},true);
+            add({{x,1.04f,z-1.8f},{2.65f,0.72f,0.55f},
+                {0.34f,0.22f,0.14f,1},false},true);
+            add({{x,2.0f,z-1.8f},{3.0f,0.10f,0.78f},
+                {0.70f,0.31f,0.18f,1},false},true);
+            for(int stripe=0;stripe<5;++stripe)
+                add({{x-2.4f+static_cast<float>(stripe)*1.2f,2.02f,z-2.4f},
+                    {0.13f,0.11f,0.48f},{0.88f,0.79f,0.65f,1},false},false);
+            for(float side:{-1.0f,1.0f}){
+                Box post{{x+side*2.4f,1.05f,z-1.8f},{0.075f,1.05f,0.075f},
+                    {0.27f,0.23f,0.18f,1},false};
+                post.shape=GeometryShape::Cylinder;add(post,true);
+            }
+            add_street_lamps(x,z);
+            continue;
+        }
         const float width_roll=unit_random(seed^0x71U);
         const float depth_roll=unit_random(seed^0x39U);
         const float w=(district==1?7.0f:5.9f)+width_roll*(district==1?1.4f:1.6f);
@@ -544,23 +623,7 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
             add(tank,false);
         }
 
-        // Street lights are cylindrical and attached to the pedestrian verge.
-        for(int side=-1;side<=1;side+=2){
-            const float tx=ox+16.0f+static_cast<float>(bx)*32.0f+
-                static_cast<float>(side)*10.8f;
-            const float tz=oz+16.0f+static_cast<float>(bz)*32.0f;
-            Box pole{{tx,2.05f,tz},{0.075f,2.05f,0.075f},{0.26f,0.28f,0.29f,1},false};
-            pole.shape=GeometryShape::Cylinder;
-            add(pole,false);
-            Box arm{{tx+static_cast<float>(side)*0.66f,4.02f,tz},
-                {0.075f,0.68f,0.075f},{0.26f,0.28f,0.29f,1},false};
-            arm.shape=GeometryShape::Cylinder;
-            arm.yaw=1.5707963f;
-            arm.pitch=1.5707963f;
-            add(arm,false);
-            add({{tx+static_cast<float>(side)*1.25f,3.92f,tz},
-                {0.13f,0.27f,0.31f},{0.91f,0.82f,0.62f,1},false},false);
-        }
+        add_street_lamps(x,z);
     }
     // Named skyline landmarks make the city legible from a distance.
     // They are anchored to deterministic lots, so streamed reloads are identical.
