@@ -115,9 +115,9 @@ int main(){
     assert(world.has_player_home());
     assert(world.player_home().kind==InteriorKind::Home);
     assert(world.cinematic_active());
-    assert(world.ambient_npc_memory(1,NpcFocus::Work)>0U);
     CityWorld routine_world;
     routine_world.update(1.0f/60.0f,{0,0});
+    assert(routine_world.ambient_npc_memory(1,NpcFocus::Work)>0U);
     assert(routine_world.ambient_npc_activity(0)==NpcActivity::Commuting);
     assert(routine_world.ambient_npc_activity(1)==NpcActivity::Working);
     assert(routine_world.ambient_npc_activity(2)==NpcActivity::Working);
