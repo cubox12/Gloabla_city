@@ -129,7 +129,7 @@ private:
         NpcActivity activity{NpcActivity::Commuting};
         float routine_pause{0.0f};
         BuildingInterior home{},workplace{},shop{},current_interior{},destination_interior{};
-        std::array<Vec3,7> nav_points{};
+        std::vector<Vec3> nav_points;
         std::size_t nav_count{0},nav_index{0},building_visits{0};
         bool has_home{false},has_workplace{false},has_shop{false};
         bool inside_building{false},exiting_building{false},routine_initialized{false};
