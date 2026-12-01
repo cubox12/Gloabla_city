@@ -2,7 +2,7 @@
 
 GLOBAL CITY 0.6 se conserva como prototipo de referencia. La nueva línea de desarrollo es **GLOBAL CITY-BETA 0.1 / GLOBAL ENGINE**, un motor propio en C++17 que se desarrolla por separado y no carga el runtime de Godot.
 
-El motor nativo ya incluye un mundo de 4096 × 4096 con streaming por sectores, seis distritos, patios y plazas, hitos urbanos, tráfico ligero y una historia jugable de cinco objetivos. También incorpora un ciclo de 24 horas, clima cambiante (nublado, lluvia, tormenta y niebla), iluminación y sombras ligadas al sol, farolas que proyectan luz cálida local de noche, superficies húmedas, relámpagos, peatones con horarios básicos y locales con espacios amueblados visibles desde la calle.
+El motor nativo ya incluye un mundo de 4096 × 4096 con streaming por sectores, seis distritos, patios y plazas, hitos urbanos, tráfico ligero y una historia jugable de cinco objetivos. También incorpora un ciclo de 24 horas, clima cambiante (nublado, lluvia, tormenta y niebla), iluminación y sombras ligadas al sol, farolas que proyectan luz cálida local de noche, superficies húmedas, relámpagos, ocho peatones con rutinas diarias, navegación A* por calles y puertas, interiores transitables de viviendas/comercios/oficinas y animación procedural articulada. La iluminación combina sombras direccionales, luces locales nocturnas y materiales con variación superficial.
 
 ## Validar el núcleo nativo
 
