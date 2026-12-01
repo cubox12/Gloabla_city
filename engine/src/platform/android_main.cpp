@@ -54,12 +54,13 @@ struct AudioFeedback {
         if((*queue)->RegisterCallback(queue,queue_callback,this)!=SL_RESULT_SUCCESS)return false;
         return true;
     }
-    void play(int effect){
+    void play(int effect,int weather=0){
         if(!queue||!play_interface||busy.exchange(true))return;
-        const int frames=effect==2?5292:(effect==1?22050:(effect==0?13230:3528));
+        const int frames=effect==6?110250:(effect==5?66150:
+            (effect==4?88200:(effect==2?5292:(effect==1?22050:(effect==0?13230:3528)))));
         samples.resize(static_cast<std::size_t>(frames)*2U);
         constexpr float two_pi=6.28318530718f;
-        float phase=0.0f;
+        float phase=0.0f,filtered_noise=0.0f;
         constexpr float notes[4]={523.25f,659.25f,783.99f,1046.50f};
         std::uint32_t noise_state=0x8f31a2d5U;
         for(int i=0;i<frames;++i){
@@ -88,14 +89,40 @@ struct AudioFeedback {
                 noise_state=noise_state*1664525U+1013904223U;
                 const float noise=(static_cast<float>((noise_state>>8U)&0xffffU)/32767.5f)-1.0f;
                 wave=0.82f*std::sin(phase)+0.18f*std::sin(phase*2.7f)+noise*0.12f*std::exp(-t*75.0f);
+            }else if(effect==4){
+                // Two-second procedural city/weather bed: filtered wind, distant
+                // traffic rumble and weather-dependent rain hiss.
+                noise_state=noise_state*1664525U+1013904223U;
+                const float noise=(static_cast<float>((noise_state>>8U)&0xffffU)/32767.5f)-1.0f;
+                filtered_noise+=(noise-filtered_noise)*(weather==2||weather==3?0.11f:0.035f);
+                phase+=two_pi*(weather==2||weather==3?58.0f:42.0f)/44100.0f;
+                const float rain_hiss=(weather==2||weather==3)?noise*0.18f:noise*0.035f;
+                const float wind=filtered_noise*0.52f+0.20f*std::sin(phase);
+                const float traffic=0.10f*std::sin(phase*0.31f+0.7f);
+                envelope=0.72f+0.08f*std::sin(t*two_pi*0.3f);
+                wave=wind+traffic+rain_hiss;
+            }else if(effect==5){
+                // Delayed storm thunder: a low rolling body with a decaying noise edge.
+                noise_state=noise_state*1664525U+1013904223U;
+                const float noise=(static_cast<float>((noise_state>>8U)&0xffffU)/32767.5f)-1.0f;
+                phase+=two_pi*(47.0f-18.0f*progress)/44100.0f;
+                envelope=std::exp(-t*1.45f)*(0.65f+0.35f*std::sin(t*7.0f));
+                wave=0.78f*std::sin(phase)+0.32f*noise*std::exp(-t*2.4f);
+            }else if(effect==6){
+                // Opening cinematic bed: subdued neighborhood rumble and a distant siren.
+                phase+=two_pi*(48.0f+16.0f*std::sin(t*0.7f))/44100.0f;
+                const float siren=std::sin(two_pi*(430.0f+95.0f*std::sin(t*1.6f))*t);
+                envelope=std::min(1.0f,t/0.35f)*std::max(0.0f,1.0f-progress*0.28f);
+                wave=0.62f*std::sin(phase)+0.12f*siren;
             }else{
-                // Light UI tick reserved for future menu and interaction feedback.
+                // Light UI tick.
                 frequency=1120.0f-370.0f*progress;
                 envelope=std::exp(-t*34.0f);
                 phase+=two_pi*frequency/44100.0f;
                 wave=std::sin(phase)+0.12f*std::sin(phase*2.0f);
             }
-            const float gain=effect==2?0.12f:(effect==1?0.16f:0.15f);
+            const float gain=effect==5?0.22f:(effect==6?0.08f:
+                (effect==4?0.055f:(effect==2?0.12f:(effect==1?0.16f:0.15f))));
             const SLint16 sample=static_cast<SLint16>(std::max(-1.0f,std::min(1.0f,wave*envelope*gain))*32767.0f);
             samples[static_cast<std::size_t>(i)*2U]=sample;
             samples[static_cast<std::size_t>(i)*2U+1U]=sample;
@@ -120,7 +147,8 @@ struct State {
     EGLDisplay display{EGL_NO_DISPLAY}; EGLSurface surface{EGL_NO_SURFACE};
     EGLContext context{EGL_NO_CONTEXT}; int width{1},height{1};
     bool ready{false};
-    float step_elapsed{0.0f};
+    bool cinematic_camera_active{false};
+    float step_elapsed{0.0f},ambience_elapsed{0.0f},last_lightning{0.0f};
     int joystick_pointer{-1};
     std::unordered_map<int,Touch> touches;
     std::chrono::steady_clock::time_point last;
@@ -209,6 +237,7 @@ bool init_egl(State& s,ANativeWindow* window) {
         GE_INFO("GLES ready: vendor=%s renderer=%s version=%s",
             vendor?vendor:"?",renderer?renderer:"?",version?version:"?");
         (void)s.audio.initialize();
+        s.audio.play(6);
     }
     s.last=std::chrono::steady_clock::now();
     return true;
@@ -328,6 +357,41 @@ extern "C" void android_main(android_app* app) {
                 s.input.move_x,s.input.move_z,s.camera.yaw);
             const InputState world_input{movement.move_x,movement.move_z};
             s.world.update(dt,world_input);
+
+            // Three restrained camera beats introduce the city before returning
+            // control to the player. Movement is locked by the world during them.
+            if(s.world.cinematic_active()){
+                const float t=s.world.cinematic_time();
+                s.cinematic_camera_active=true;
+                if(t<3.0f){
+                    const float p=t/3.0f;
+                    s.camera.yaw=-2.20f+0.28f*p;
+                    s.camera.pitch=0.34f+0.05f*p;
+                    s.camera.distance=23.0f-1.5f*p;
+                }else if(t<6.0f){
+                    const float p=(t-3.0f)/3.0f;
+                    s.camera.yaw=-1.92f+1.14f*p;
+                    s.camera.pitch=0.39f+0.08f*p;
+                    s.camera.distance=21.5f-2.8f*p;
+                }else{
+                    const float p=std::min(1.0f,(t-6.0f)/3.0f);
+                    s.camera.yaw=-0.78f-0.67f*p;
+                    s.camera.pitch=0.47f+0.09f*p;
+                    s.camera.distance=18.7f-4.7f*p;
+                }
+            }else if(s.cinematic_camera_active){
+                s.camera.yaw=-1.45f;s.camera.pitch=0.46f;s.camera.distance=14.0f;
+                s.cinematic_camera_active=false;
+            }
+            const EnvironmentState& climate=s.world.environment();
+            s.ambience_elapsed+=dt;
+            if(s.last_lightning<0.45f&&climate.lightning_flash>=0.45f)
+                s.audio.play(5);
+            s.last_lightning=climate.lightning_flash;
+            if(s.ambience_elapsed>=4.0f){
+                s.audio.play(4,static_cast<int>(climate.weather));
+                s.ambience_elapsed=0.0f;
+            }
             const MissionStage current_stage=s.world.mission_stage();
             if(previous_stage!=current_stage){
                 if(current_stage==MissionStage::DeliverPackage)s.audio.play(0);
