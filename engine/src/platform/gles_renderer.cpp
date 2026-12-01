@@ -763,7 +763,7 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
         const int hour_value=(time_minute/60)%24;
         const int minute_value=time_minute%60;
         char environment_line[48]{};
-        const int temperature=static_cast<int>(environment.temperature_c+0.5f);
+        const int temperature=static_cast<int>(world.environment().temperature_c+0.5f);
         std::snprintf(environment_line,sizeof(environment_line),"HORA %02d %02d %s %02d C",
             hour_value,minute_value,world.weather_name(),temperature);
         draw_text(environment_line,27,188,muted);
