@@ -84,6 +84,13 @@ int main(){
     std::vector<Box> rainy_scene;
     weather_world.gather_dynamic_draw_boxes(rainy_scene);
     assert(rainy_scene.size()>=370);
+    std::size_t shelter_umbrellas=0;
+    for(const Box&part:rainy_scene)
+        if(part.shape==GeometryShape::Ellipsoid&&
+           std::abs(part.color.r-0.12f)<1.0e-5f&&
+           std::abs(part.color.g-0.20f)<1.0e-5f&&
+           std::abs(part.half_extent.x-0.72f)<1.0e-5f)++shelter_umbrellas;
+    assert(shelter_umbrellas==3);
     CityWorld storm_world;
     for(int i=0;i<3620;++i)storm_world.update(0.05f,{0,0});
     assert(storm_world.environment().weather==WeatherKind::Storm);
@@ -216,11 +223,17 @@ int main(){
     }
     assert(contact_shadows==11);
     std::size_t tapered_heads=0,tapered_torsos=0,tapered_limbs=0;
+    float shortest_head=10.0f,tallest_head=0.0f;
     for(const Box&part:dynamic){
-        if(part.shape==GeometryShape::TaperedHead)++tapered_heads;
+        if(part.shape==GeometryShape::TaperedHead){
+            ++tapered_heads;
+            shortest_head=std::min(shortest_head,part.half_extent.y);
+            tallest_head=std::max(tallest_head,part.half_extent.y);
+        }
         if(part.shape==GeometryShape::TaperedTorso)++tapered_torsos;
         if(part.shape==GeometryShape::TaperedLimb)++tapered_limbs;
     }
+    assert(tallest_head-shortest_head>0.015f);
     assert(tapered_heads==6);
     assert(tapered_torsos==6);
     assert(tapered_limbs==52);
