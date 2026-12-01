@@ -279,9 +279,18 @@ void CityWorld::update_environment(float dt) noexcept {
     constexpr float pi=3.14159265358979323846f;
     environment_.time_of_day_hours=std::fmod(environment_.time_of_day_hours+
         dt*hours_per_second,24.0f);
-    const float solar=std::sin((environment_.time_of_day_hours-6.0f)*(pi/12.0f));
-    environment_.daylight=std::max(0.0f,std::min(1.0f,solar));
+    const float hour=environment_.time_of_day_hours;
+    const float solar_angle=(hour-6.0f)*(pi/12.0f);
+    const float solar=std::max(0.0f,std::sin(solar_angle));
+    // Smooth solar disk transitions keep dawn and dusk from snapping between values.
+    const float solar_blend=solar*solar*(3.0f-2.0f*solar);
+    environment_.daylight=std::max(0.0f,std::min(1.0f,solar_blend));
+    environment_.sun_azimuth_radians=hour*(2.0f*pi/24.0f);
+    environment_.cloud_drift=std::fmod(environment_.cloud_drift+
+        dt*(0.0015f+environment_.wind_speed_mps*0.00028f),1.0f);
 
+    // Weather fronts have different dwell times; all changes are blended rather
+    // than switching rain/fog abruptly. The fixed sequence makes tests repeatable.
     static constexpr float weather_durations[5]={65.0f,45.0f,65.0f,25.0f,35.0f};
     weather_timer_+=dt;
     if(weather_timer_>=weather_durations[weather_sequence_%5U]){
@@ -290,27 +299,55 @@ void CityWorld::update_environment(float dt) noexcept {
         environment_.weather=static_cast<WeatherKind>(weather_sequence_);
     }
     float target_cloud=0.0f,target_rain=0.0f,target_fog=0.0045f;
+    float target_wind=1.6f,target_humidity=0.40f;
     switch(environment_.weather){
-        case WeatherKind::Cloudy:target_cloud=0.58f;target_fog=0.0065f;break;
-        case WeatherKind::Rain:target_cloud=0.78f;target_rain=0.62f;target_fog=0.010f;break;
-        case WeatherKind::Storm:target_cloud=0.96f;target_rain=0.95f;target_fog=0.018f;break;
-        case WeatherKind::Fog:target_cloud=0.70f;target_fog=0.032f;break;
+        case WeatherKind::Cloudy:
+            target_cloud=0.58f;target_fog=0.0065f;target_wind=3.4f;target_humidity=0.58f;break;
+        case WeatherKind::Rain:
+            target_cloud=0.78f;target_rain=0.62f;target_fog=0.010f;
+            target_wind=5.0f;target_humidity=0.82f;break;
+        case WeatherKind::Storm:
+            target_cloud=0.96f;target_rain=0.95f;target_fog=0.018f;
+            target_wind=10.5f;target_humidity=0.96f;break;
+        case WeatherKind::Fog:
+            target_cloud=0.70f;target_fog=0.032f;target_wind=0.7f;target_humidity=0.99f;break;
         default:break;
     }
-    const float blend=std::min(1.0f,dt*0.55f);
+    const float blend=std::min(1.0f,dt*0.24f);
     environment_.cloud_cover+=(target_cloud-environment_.cloud_cover)*blend;
     environment_.rain_intensity+=(target_rain-environment_.rain_intensity)*blend;
     environment_.fog_density+=(target_fog-environment_.fog_density)*blend;
-    const float wet_gain=environment_.rain_intensity*0.24f*dt;
-    const float dry_loss=(1.0f-environment_.rain_intensity)*0.008f*dt;
+    environment_.humidity+=(target_humidity-environment_.humidity)*std::min(1.0f,dt*0.18f);
+    const float gust_wave=0.5f+0.5f*std::sin(npc_elapsed_*0.73f+weather_sequence_*1.7f);
+    environment_.wind_speed_mps+=(target_wind*(0.78f+0.44f*gust_wave)-
+        environment_.wind_speed_mps)*std::min(1.0f,dt*0.32f);
+    const float wind_angle=0.62f+0.34f*std::sin(npc_elapsed_*0.021f)+
+        0.18f*std::sin(npc_elapsed_*0.007f);
+    environment_.wind_direction_x=std::cos(wind_angle);
+    environment_.wind_direction_z=std::sin(wind_angle);
+    environment_.rain_gust=environment_.rain_intensity*(0.70f+0.30f*gust_wave);
+    const float solar_heat=environment_.daylight*9.2f;
+    environment_.temperature_c=std::max(12.0f,std::min(34.0f,
+        18.5f+solar_heat-environment_.rain_intensity*3.8f-
+        environment_.cloud_cover*1.4f));
+    const float wet_gain=environment_.rain_gust*0.27f*dt;
+    const float dry_loss=(1.0f-environment_.rain_intensity)*
+        (0.006f+environment_.daylight*0.008f)*dt;
     environment_.wetness=std::max(0.0f,std::min(1.0f,
         environment_.wetness+wet_gain-dry_loss));
+    environment_.visibility_m=std::max(45.0f,1200.0f-
+        environment_.fog_density*25000.0f-environment_.rain_intensity*280.0f);
     environment_.lightning_flash=0.0f;
+    environment_.thunder_intensity=0.0f;
     if(environment_.weather==WeatherKind::Storm){
         const float pulse=std::fmod(weather_timer_,11.0f);
         const float primary=std::max(0.0f,1.0f-std::abs(pulse-6.0f)/0.22f);
         const float secondary=std::max(0.0f,1.0f-std::abs(pulse-6.42f)/0.13f);
         environment_.lightning_flash=std::max(primary,secondary*0.58f);
+        // Thunder follows the flash with a short delayed intensity envelope.
+        const float thunder_delay=pulse-6.75f;
+        environment_.thunder_intensity=thunder_delay>0.0f?
+            std::exp(-thunder_delay*1.65f)*0.85f:0.0f;
     }
 }
 
@@ -916,7 +953,8 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
 
 void CityWorld::reset(){
     player_position_={};player_velocity_={};player_facing_={0.0f,0.0f,-1.0f};
-    player_animation_phase_=0.0f;npc_elapsed_=0.0f;
+    player_animation_phase_=0.0f;npc_elapsed_=0.0f;intro_elapsed_=0.0f;
+    player_home_={};has_player_home_=false;
     story_beat_=0;story_line_timer_=0.0f;package_delivered_=false;
     environment_={};
     environment_.time_of_day_hours=8.0f;
@@ -935,6 +973,7 @@ void CityWorld::reset(){
     streaming_stats_.world_chunks_per_axis=kChunksPerAxis;
     streaming_stats_.active_radius=kChunkRadius;
     sync_chunks();
+    assign_player_home();
     initialize_ambient_npcs();
     initialize_traffic_vehicles();
 }
@@ -970,6 +1009,28 @@ void CityWorld::sync_chunks(){
     }
     streaming_stats_.active_chunks=active_chunks_.size();
     if(changed){++static_geometry_revision_;if(static_geometry_revision_==0)++static_geometry_revision_;}
+}
+void CityWorld::assign_player_home() noexcept {
+    float best=1.0e30f;
+    bool found=false;
+    for(const WorldChunk&chunk:active_chunks_)for(const BuildingInterior&room:chunk.interiors){
+        if(room.kind!=InteriorKind::Home)continue;
+        const float dx=room.entrance.x-player_position_.x;
+        const float dz=room.entrance.z-player_position_.z;
+        const float distance=dx*dx+dz*dz;
+        if(distance<best){best=distance;player_home_=room;found=true;}
+    }
+    if(!found){
+        // Early map seeds can have no nearby residence; use the nearest legal room
+        // as Nico's starter apartment instead of leaving him without an address.
+        for(const WorldChunk&chunk:active_chunks_)for(const BuildingInterior&room:chunk.interiors){
+            const float dx=room.entrance.x-player_position_.x;
+            const float dz=room.entrance.z-player_position_.z;
+            const float distance=dx*dx+dz*dz;
+            if(distance<best){best=distance;player_home_=room;found=true;}
+        }
+    }
+    has_player_home_=found;
 }
 void CityWorld::initialize_ambient_npcs() noexcept {
     const float road_x=std::round(player_position_.x/32.0f)*32.0f;
@@ -1340,6 +1401,12 @@ void CityWorld::update_traffic_vehicles(float dt) noexcept {
     }
 }
 const char* CityWorld::story_caption() const noexcept {
+    if(cinematic_active()){
+        if(intro_elapsed_<2.2f)return "NICO: OTRA MANANA EN EL BARRIO.";
+        if(intro_elapsed_<4.5f)return "RADIO: SE OYEN SIRENAS EN LA AVENIDA.";
+        if(intro_elapsed_<6.8f)return "NICO: PRIMERO TENGO QUE SALIR DE CASA.";
+        return "RADIO: EL COCHE AZUL TE ESTA ESPERANDO.";
+    }
     switch(story_beat_){
         case 1:return "CONTACTO: AUTO AZUL. RECOGE.";
         case 2:return "RADIO: NO ABRAS EL PAQUETE.";
@@ -1393,7 +1460,8 @@ bool CityWorld::collides_with_building(const Vec3&p)const noexcept{
 void CityWorld::update(float delta,const InputState&input){
     const float dt=std::max(0.0f,std::min(delta,0.05f));npc_elapsed_+=dt;
     update_environment(dt);
-    float ix=clamp_input(input.move_x),iz=clamp_input(input.move_z);
+    float ix=cinematic_active()?0.0f:clamp_input(input.move_x);
+    float iz=cinematic_active()?0.0f:clamp_input(input.move_z);
     const float len=std::sqrt(ix*ix+iz*iz);if(len>1.0f){ix/=len;iz/=len;}
     const float md=kAcceleration*dt;
     const auto approach=[md](float v,float target){return v+std::max(-md,std::min(md,target-v));};
@@ -1424,12 +1492,10 @@ void CityWorld::update(float delta,const InputState&input){
     }else{
         player_animation_phase_+=dt*1.25f;
     }
-    if(mission_stage_==MissionStage::FindVehicle&&story_beat_==0){
-        story_line_timer_+=dt;
-        if(story_line_timer_>=4.0f){
-            story_beat_=1;
-            story_line_timer_=0.0f;
-        }
+    intro_elapsed_=std::min(9.0f,intro_elapsed_+dt);
+    if(mission_stage_==MissionStage::FindVehicle&&story_beat_==0&&intro_elapsed_>=4.0f){
+        story_beat_=1;
+        story_line_timer_=0.0f;
     }
     float mdx=player_position_.x-mission_target_.x;
     float mdz=player_position_.z-mission_target_.z;
@@ -1500,6 +1566,25 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         player_facing_,player_animation_phase_,
         std::min(1.0f,player_speed/kMoveSpeed),true,
         {0.72f,0.52f,0.39f,1},{0.055f,0.045f,0.040f,1},0,1.0f,1.0f,player_clip);
+    // Nico's assigned address is a persistent world landmark. A mailbox, house
+    // number and doormat let the player recognize it even when other chunks stream.
+    if(has_player_home_){
+        const float hx=player_home_.entrance.x,hz=player_home_.entrance.z;
+        const float dx=hx-player_position_.x,dz=hz-player_position_.z;
+        if(dx*dx+dz*dz<48.0f*48.0f){
+            Box mailbox{{hx+1.82f,0.66f,hz-0.10f},{0.24f,0.43f,0.18f},
+                {0.10f,0.24f,0.36f,1},false};mailbox.shape=GeometryShape::SoftBox;
+            out.push_back(mailbox);
+            out.push_back({{hx+1.82f,0.97f,hz-0.10f},{0.27f,0.035f,0.21f},
+                {0.72f,0.74f,0.70f,1},false});
+            Box number_plate{{hx-1.72f,1.58f,hz-0.08f},{0.27f,0.20f,0.035f},
+                {0.07f,0.10f,0.12f,1},false};
+            number_plate.shape=GeometryShape::SoftBox;out.push_back(number_plate);
+            Box doormat{{player_home_.inside.x,0.045f,player_home_.inside.z-0.25f},
+                {0.72f,0.025f,0.40f},{0.31f,0.21f,0.13f,1},false};
+            doormat.shape=GeometryShape::SoftBox;out.push_back(doormat);
+        }
+    }
     auto draw_parcel=[&](const Vec3&position,bool placed){
         const Color cardboard{0.61f,0.39f,0.20f,1};
         const Color tape{0.83f,0.69f,0.43f,1};
@@ -1586,13 +1671,16 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         const float time=npc_elapsed_;
         for(int i=0;i<34;++i){
             const float fi=static_cast<float>(i);
-            const float x=std::fmod(fi*7.13f+time*5.7f,28.0f)-14.0f;
-            const float z=std::fmod(fi*11.71f+time*8.9f,28.0f)-14.0f;
-            const float y=1.4f+std::fmod(fi*2.37f+time*15.0f,8.0f);
+            const float drift=environment_.wind_speed_mps*0.16f;
+            const float x=std::fmod(fi*7.13f+time*(5.7f+environment_.wind_direction_x*drift),28.0f)-14.0f;
+            const float z=std::fmod(fi*11.71f+time*(8.9f+environment_.wind_direction_z*drift),28.0f)-14.0f;
+            const float y=1.4f+std::fmod(fi*2.37f+time*(15.0f+environment_.rain_gust*4.0f),8.0f);
             Box drop{{player_position_.x+x,y,player_position_.z+z},
-                {0.012f,0.26f,0.012f},{0.48f,0.64f,0.78f,
-                    0.18f+environment_.rain_intensity*0.22f},false};
-            drop.yaw=0.12f;drop.pitch=0.10f;out.push_back(drop);
+                {0.012f,0.26f+environment_.rain_gust*0.08f,0.012f},
+                {0.48f,0.64f,0.78f,0.18f+environment_.rain_gust*0.22f},false};
+            drop.yaw=0.12f+environment_.wind_direction_x*environment_.wind_speed_mps*0.025f;
+            drop.pitch=0.10f+environment_.wind_direction_z*environment_.wind_speed_mps*0.018f;
+            out.push_back(drop);
         }
     }
 
