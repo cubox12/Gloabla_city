@@ -1249,6 +1249,62 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
         const float dx=player_position_.x-npc.position.x;
         const float dz=player_position_.z-npc.position.z;
         const float distance_squared=dx*dx+dz*dz;
+
+        // Lightweight perception and memory: pedestrians notice the player,
+        // their current destination, nearby traffic, weather and other residents.
+        NpcFocus next_focus=NpcFocus::None;
+        std::size_t peer_index=ambient_npcs_.size();
+        float peer_distance_squared=4.6f*4.6f;
+        if(!npc.inside_building&&scheduled==NpcActivity::Socializing){
+            for(std::size_t other=0;other<ambient_npcs_.size();++other){
+                if(other==index)continue;
+                const AmbientNpc&peer=ambient_npcs_[other];
+                if(peer.inside_building)continue;
+                const float px=peer.position.x-npc.position.x;
+                const float pz=peer.position.z-npc.position.z;
+                const float pd=px*px+pz*pz;
+                if(pd<peer_distance_squared){peer_distance_squared=pd;peer_index=other;}
+            }
+        }
+        bool traffic_near=false;
+        if(!npc.inside_building){
+            for(const TrafficVehicle&vehicle:traffic_vehicles_){
+                const float vx=vehicle.position.x-npc.position.x;
+                const float vz=vehicle.position.z-npc.position.z;
+                if(vx*vx+vz*vz<5.8f*5.8f){traffic_near=true;break;}
+            }
+        }
+        if(seek_shelter)next_focus=NpcFocus::Weather;
+        else if(!npc.inside_building&&distance_squared<8.0f*8.0f)
+            next_focus=NpcFocus::Player;
+        else if(peer_index<ambient_npcs_.size())next_focus=NpcFocus::Peer;
+        else if(traffic_near)next_focus=NpcFocus::Traffic;
+        else if(npc.inside_building){
+            next_focus=npc.current_interior.kind==InteriorKind::Home?NpcFocus::Home:
+                (npc.current_interior.kind==InteriorKind::Workplace?NpcFocus::Work:NpcFocus::Shop);
+        }else if(scheduled==NpcActivity::Shopping||scheduled==NpcActivity::Socializing||
+                 scheduled==NpcActivity::Sheltering)next_focus=NpcFocus::Shop;
+        else if(scheduled==NpcActivity::Resting||
+                (scheduled==NpcActivity::Commuting&&hour>=16.0f))next_focus=NpcFocus::Home;
+        else next_focus=NpcFocus::Work;
+
+        if(next_focus!=npc.focus){
+            npc.focus=next_focus;
+            const std::size_t slot=static_cast<std::size_t>(next_focus);
+            if(slot<npc.memory_observations.size()&&
+               npc.memory_observations[slot]<65535U)++npc.memory_observations[slot];
+        }
+        if(!npc.inside_building&&distance_squared<5.0f*5.0f)
+            npc.player_affinity=std::min(1.0f,npc.player_affinity+dt*0.0035f);
+        if(peer_index<ambient_npcs_.size()){
+            AmbientNpc&peer=ambient_npcs_[peer_index];
+            const float bond=std::min(1.0f,npc.relationships[peer_index]+dt*0.006f);
+            npc.relationships[peer_index]=bond;
+            peer.relationships[index]=std::max(peer.relationships[index],bond);
+            const float pd=std::sqrt(std::max(peer_distance_squared,1.0e-5f));
+            npc.facing={(peer.position.x-npc.position.x)/pd,0.0f,
+                (peer.position.z-npc.position.z)/pd};
+        }
         if(!npc.inside_building&&distance_squared<8.0f*8.0f){
             npc.watching=true;
             if(distance_squared>1.0e-5f){
