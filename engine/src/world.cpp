@@ -2080,7 +2080,17 @@ void CityWorld::update(float delta,const InputState&input){
     if(anchor_dx*anchor_dx+anchor_dz*anchor_dz>70.0f*70.0f)
         initialize_ambient_npcs();
     update_ambient_npcs(dt);
-    if(dialogue_phase_!=0U&&(player_inside_interior()||player_action_active()||player_vehicle_occupied_)){
+    bool near_vehicle_for_interaction=player_vehicle_occupied_;
+    auto check_near_vehicle=[&](const Vec3&position,float radius){
+        const float dx=position.x-player_position_.x,dz=position.z-player_position_.z;
+        if(dx*dx+dz*dz<radius*radius)near_vehicle_for_interaction=true;
+    };
+    if(player_vehicle_exists_)check_near_vehicle(player_vehicle_position_,6.0f);
+    if(parked_mission_car_available_)check_near_vehicle(vehicle_position_,6.0f);
+    for(const TrafficVehicle&car:traffic_vehicles_)
+        if(car.active)check_near_vehicle(car.position,5.6f);
+    if(dialogue_phase_!=0U&&(player_inside_interior()||player_action_active()||
+        player_vehicle_occupied_||near_vehicle_for_interaction)){
         dialogue_phase_=0U;dialogue_timer_=0.0f;
         ++voice_event_id_; // End a street conversation when an indoor action begins.
     }
@@ -2105,7 +2115,7 @@ void CityWorld::update(float delta,const InputState&input){
             }
         }
     }else if(!cinematic_active()&&!player_inside_interior()&&
-             !player_action_active()&&!player_vehicle_occupied_&&dialogue_cooldown_<=0.0f){
+             !player_action_active()&&!player_vehicle_occupied_&&!near_vehicle_for_interaction&&dialogue_cooldown_<=0.0f){
         std::size_t nearest=ambient_npcs_.size();
         float nearest_distance=5.8f*5.8f;
         for(std::size_t i=0;i<ambient_npcs_.size();++i){
