@@ -10,13 +10,13 @@
 namespace global_engine {
 namespace {
 constexpr float kChunkSize=64.0f;
-constexpr float kWorldHalfSize=2048.0f;
+constexpr float kWorldHalfSize=3072.0f;
 constexpr float kPlayerRadius=0.36f;
 constexpr float kPlayerHeight=1.8f;
 constexpr float kMoveSpeed=6.5f;
 constexpr float kAcceleration=22.0f;
 constexpr int kChunkRadius=2;
-constexpr int kChunksPerAxis=64;
+constexpr int kChunksPerAxis=96;
 constexpr float kMissionCompleteRadius=4.25f;
 constexpr std::size_t kDynamicBoxCount=640;
 float clamp_input(float v) noexcept { return std::max(-1.0f,std::min(1.0f,v)); }
