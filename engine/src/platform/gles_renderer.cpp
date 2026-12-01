@@ -529,7 +529,7 @@ bool GlesRenderer::initialize(){
     sky_horizon_location_=glGetUniformLocation(program_,"uSkyHorizon");
     environment_location_=glGetUniformLocation(program_,"uEnvironment");
     fog_density_location_=glGetUniformLocation(program_,"uFogDensity");
-    local_lights_location_=glGetUniformLocation(program_,"uLocalLights");
+    local_lights_location_=glGetUniformLocation(program_,"uLocalLights[0]");
     shadow_map_location_=glGetUniformLocation(program_,"uShadowMap");
     shadows_enabled_location_=glGetUniformLocation(program_,"uShadowsEnabled");
 
@@ -1042,7 +1042,7 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
         std::array<LocalLight,8> nearest{};
         for(LocalLight&candidate:nearest)candidate.distance_squared=1.0e12f;
         const float night_factor=(1.0f-environment.daylight)*(1.0f-environment.daylight);
-        if(night_factor>0.002f){
+        if(night_factor>0.04f){
             for(const WorldChunk&chunk:chunks){
                 const float chunk_dx=chunk.center_x-player.x,chunk_dz=chunk.center_z-player.z;
                 if(chunk_dx*chunk_dx+chunk_dz*chunk_dz>92.0f*92.0f)continue;
