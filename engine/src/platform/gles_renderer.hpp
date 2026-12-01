@@ -36,6 +36,10 @@ private:
     int width_{1},height_{1};
     int hud_cached_width_{0},hud_cached_height_{0},hud_cached_distance_{-1},hud_cached_stage_{-1};
     int hud_cached_story_beat_{-1},hud_cached_minute_{-1},hud_cached_weather_{-1},hud_cached_cinematic_phase_{-1};
+    int hud_cached_dialogue_event_{-1};
+    GLsizei shadow_map_size_{1536};
+    float render_distance_{205.0f},shadow_distance_{145.0f},high_detail_distance_{105.0f};
+    std::size_t local_light_limit_{8U};
     bool hud_cached_complete_{false};
     GLsizei hud_vertex_count_{0};
     std::vector<GpuChunk> gpu_chunks_;
