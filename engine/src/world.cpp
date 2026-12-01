@@ -563,6 +563,89 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
                 {0.13f,0.27f,0.31f},{0.91f,0.82f,0.62f,1},false},false);
         }
     }
+    // Named skyline landmarks make the city legible from a distance.
+    // They are anchored to deterministic lots, so streamed reloads are identical.
+    if(cx==0&&cz==0){
+        const std::uint32_t seed=hash_cell(0,0,17);
+        const float x=ox+16.0f+(unit_random(seed^0x88U)-0.5f)*2.8f;
+        const float z=oz+16.0f+(unit_random(seed^0x55U)-0.5f)*2.8f;
+        const float roof=21.0f+unit_random(seed^0x9abcU)*27.0f;
+        Box mast{{x,roof+1.25f,z},{0.18f,1.25f,0.18f},
+            {0.12f,0.55f,0.76f,1},false};
+        mast.shape=GeometryShape::Cylinder;add(mast,false);
+        add({{x,roof+2.35f,z},{0.62f,0.055f,0.055f},
+            {0.12f,0.55f,0.76f,1},false},false);
+        add({{x,roof+2.80f,z},{0.38f,0.045f,0.045f},
+            {0.90f,0.73f,0.34f,1},false},false);
+        add({{x+0.46f,roof+0.55f,z},{0.16f,0.34f,0.16f},
+            {0.90f,0.30f,0.18f,1},false},false);
+    }
+    if(cx==5&&cz==-3){
+        const std::uint32_t seed=hash_cell(10,-6,17);
+        const float x=ox+16.0f+(unit_random(seed^0x88U)-0.5f)*2.8f;
+        const float z=oz+16.0f+(unit_random(seed^0x55U)-0.5f)*2.8f;
+        const float roof=7.5f+unit_random(seed^0x9abcU)*10.5f;
+        for(float side:{-1.0f,1.0f}){
+            Box stack{{x+side*2.1f,roof+2.5f,z+2.0f},{0.42f,2.5f,0.42f},
+                {0.27f,0.31f,0.31f,1},false};
+            stack.shape=GeometryShape::Cylinder;add(stack,false);
+            add({{x+side*2.1f,roof+4.65f,z+2.0f},{0.46f,0.16f,0.46f},
+                {0.70f,0.28f,0.16f,1},false},false);
+            add({{x+side*2.1f,roof+0.35f,z+2.0f},{0.49f,0.14f,0.49f},
+                {0.20f,0.23f,0.24f,1},false},false);
+        }
+        // Small pipe bridge connects the two exhaust stacks.
+        add({{x,roof+4.25f,z+2.0f},{2.1f,0.10f,0.10f},
+            {0.37f,0.42f,0.42f,1},false},false);
+    }
+    if(cx==-5&&cz==-2){
+        const std::uint32_t seed=hash_cell(-10,-4,17);
+        const float x=ox+16.0f+(unit_random(seed^0x88U)-0.5f)*2.8f;
+        const float z=oz+16.0f+(unit_random(seed^0x55U)-0.5f)*2.8f;
+        const float roof=7.0f+unit_random(seed^0x9abcU)*12.0f;
+        Box bell_tower{{x+2.1f,roof+2.05f,z},{1.05f,2.05f,1.05f},
+            {0.76f,0.64f,0.48f,1},false};
+        bell_tower.shape=GeometryShape::SoftBox;add(bell_tower,false);
+        Box clock_face{{x+2.1f,roof+2.75f,z-1.08f},{0.37f,0.37f,0.055f},
+            {0.88f,0.82f,0.66f,1},false};
+        clock_face.shape=GeometryShape::Ellipsoid;add(clock_face,false);
+        add({{x+2.1f,roof+4.35f,z},{0.06f,0.52f,0.06f},
+            {0.65f,0.22f,0.15f,1},false},false);
+        add({{x+2.1f,roof+4.38f,z},{0.34f,0.055f,0.055f},
+            {0.65f,0.22f,0.15f,1},false},false);
+    }
+    if(cx==0&&cz==-5){
+        const float market_x=ox+16.0f,market_z=oz+16.0f;
+        const Color canopy{0.69f,0.31f,0.18f,1};
+        add({{market_x,4.10f,market_z-8.2f},{5.4f,0.12f,0.85f},canopy,false},false);
+        for(int stripe=0;stripe<9;++stripe){
+            const float stripe_x=market_x-4.8f+static_cast<float>(stripe)*1.2f;
+            add({{stripe_x,4.12f,market_z-8.95f},{0.15f,0.13f,0.72f},
+                {0.89f,0.79f,0.64f,1},false},false);
+        }
+        add({{market_x,5.15f,market_z-8.1f},{4.2f,0.48f,0.16f},
+            {0.16f,0.27f,0.29f,1},false},false);
+    }
+    if(cx==2&&cz==4){
+        const std::uint32_t seed=hash_cell(5,9,17);
+        const float x=ox+48.0f+(unit_random(seed^0x88U)-0.5f)*2.8f;
+        const float z=oz+48.0f+(unit_random(seed^0x55U)-0.5f)*2.8f;
+        const float roof=9.0f+unit_random(seed^0x9abcU)*15.0f;
+        // Residential rooftop garden with a simple pergola and planted troughs.
+        const Color wood{0.34f,0.23f,0.15f,1};
+        for(float side:{-1.0f,1.0f}){
+            add({{x+side*2.0f,roof+1.15f,z},{0.09f,1.15f,0.09f},wood,false},false);
+            add({{x+side*2.0f,roof+2.3f,z},{0.12f,0.08f,0.12f},wood,false},false);
+            Box planter{{x+side*2.4f,roof+0.35f,z+0.6f},{0.68f,0.32f,0.42f},
+                {0.30f,0.18f,0.11f,1},false};
+            planter.shape=GeometryShape::SoftBox;add(planter,false);
+            Box plants{{x+side*2.4f,roof+0.88f,z+0.6f},{0.58f,0.34f,0.35f},
+                {0.18f,0.40f,0.24f,1},false};
+            plants.shape=GeometryShape::Foliage;add(plants,false);
+        }
+        add({{x,roof+2.3f,z},{2.0f,0.08f,0.08f},wood,false},false);
+    }
+
     if(cx==2&&cz==-1){
         // Mission landmark: a green-lit service shutter on the old district corner.
         const Color frame{0.12f,0.16f,0.15f,1};
