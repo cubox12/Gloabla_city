@@ -914,23 +914,28 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
     const float dusk=std::max(0.0f,1.0f-std::abs(hour-18.5f)/2.2f);
     const float warm_horizon=std::max(dawn,dusk);
     const float sun_strength=environment.daylight*(1.0f-environment.cloud_cover*0.62f);
+    const float lightning=environment.lightning_flash;
     const Vec3 sun_color{
-        sun_strength*(1.0f+warm_horizon*0.18f),
-        sun_strength*(0.94f-warm_horizon*0.16f),
-        sun_strength*(0.84f-warm_horizon*0.30f)};
+        sun_strength*(1.0f+warm_horizon*0.18f)+lightning*0.58f,
+        sun_strength*(0.94f-warm_horizon*0.16f)+lightning*0.70f,
+        sun_strength*(0.84f-warm_horizon*0.30f)+lightning*0.96f};
     const float day=environment.daylight;
-    const Vec3 ambient_color{0.025f+day*0.235f,0.038f+day*0.270f,0.078f+day*0.285f};
-    Vec3 sky_zenith{0.012f+day*0.24f,0.020f+day*0.43f,0.055f+day*0.60f};
-    Vec3 sky_horizon{0.025f+day*0.55f+warm_horizon*0.20f,
-        0.035f+day*0.66f+warm_horizon*0.12f,
-        0.085f+day*0.70f-warm_horizon*0.10f};
+    const Vec3 ambient_color{0.025f+day*0.235f+lightning*0.42f,
+        0.038f+day*0.270f+lightning*0.51f,
+        0.078f+day*0.285f+lightning*0.72f};
+    Vec3 sky_zenith{0.012f+day*0.24f+lightning*0.34f,
+        0.020f+day*0.43f+lightning*0.46f,
+        0.055f+day*0.60f+lightning*0.66f};
+    Vec3 sky_horizon{0.025f+day*0.55f+warm_horizon*0.20f+lightning*0.48f,
+        0.035f+day*0.66f+warm_horizon*0.12f+lightning*0.58f,
+        0.085f+day*0.70f-warm_horizon*0.10f+lightning*0.76f};
     const float weather_gray=environment.cloud_cover*0.42f+environment.rain_intensity*0.30f;
     sky_zenith={sky_zenith.x*(1.0f-weather_gray)+0.18f*weather_gray,
         sky_zenith.y*(1.0f-weather_gray)+0.21f*weather_gray,
         sky_zenith.z*(1.0f-weather_gray)+0.24f*weather_gray};
-    const Vec3 fog_color{0.025f+day*0.62f+weather_gray*0.15f,
-        0.040f+day*0.68f+weather_gray*0.16f,
-        0.085f+day*0.70f+weather_gray*0.18f};
+    const Vec3 fog_color{0.025f+day*0.62f+weather_gray*0.15f+lightning*0.42f,
+        0.040f+day*0.68f+weather_gray*0.16f+lightning*0.52f,
+        0.085f+day*0.70f+weather_gray*0.18f+lightning*0.70f};
     glClearColor(sky_horizon.x,sky_horizon.y,sky_horizon.z,1.0f);
     const Vec3 light_eye=target+light_direction*120.0f;
     const Mat4 light_view=look_at(light_eye,target);
