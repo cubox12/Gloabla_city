@@ -407,7 +407,8 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
             }
             add({{x-3.8f,0.52f,z-3.5f},{1.1f,0.12f,0.30f},
                 {0.36f,0.22f,0.13f,1},false},true);
-            add_street_lamps(x,z);
+            add_street_lamps(ox+16.0f+static_cast<float>(bx)*32.0f,
+                oz+16.0f+static_cast<float>(bz)*32.0f);
             continue;
         }
         if(loading_yard){
@@ -424,7 +425,8 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
                         {0.035f,1.14f,0.025f},{0.67f,0.65f,0.57f,1},false},false);
             }
             add({{x,3.05f,z+2.1f},{5.3f,0.10f,0.12f},{0.20f,0.23f,0.24f,1},false},true);
-            add_street_lamps(x,z);
+            add_street_lamps(ox+16.0f+static_cast<float>(bx)*32.0f,
+                oz+16.0f+static_cast<float>(bz)*32.0f);
             continue;
         }
         if(market_square){
@@ -443,7 +445,8 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
                     {0.27f,0.23f,0.18f,1},false};
                 post.shape=GeometryShape::Cylinder;add(post,true);
             }
-            add_street_lamps(x,z);
+            add_street_lamps(ox+16.0f+static_cast<float>(bx)*32.0f,
+                oz+16.0f+static_cast<float>(bz)*32.0f);
             continue;
         }
         const float width_roll=unit_random(seed^0x71U);
@@ -623,7 +626,8 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
             add(tank,false);
         }
 
-        add_street_lamps(x,z);
+        add_street_lamps(ox+16.0f+static_cast<float>(bx)*32.0f,
+                oz+16.0f+static_cast<float>(bz)*32.0f);
     }
     // Named skyline landmarks make the city legible from a distance.
     // They are anchored to deterministic lots, so streamed reloads are identical.
