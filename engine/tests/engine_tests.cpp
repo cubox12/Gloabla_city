@@ -170,7 +170,7 @@ int main(){
 
     std::vector<global_engine::Box> dynamic;
     world.gather_dynamic_draw_boxes(dynamic);
-    assert(dynamic.size()==340);
+    assert(dynamic.size()==342);
     std::size_t contact_shadows=0;
     for(const Box&part:dynamic){
         if(part.shape==GeometryShape::Ellipsoid&&part.center.y==0.045f&&
@@ -209,7 +209,7 @@ int main(){
     assert(world.mission_target().x==176.0f&&world.mission_target().z==-59.0f);
     std::vector<global_engine::Box> carrying;
     world.gather_dynamic_draw_boxes(carrying);
-    assert(carrying.size()==343);
+    assert(carrying.size()==345);
     for(int i=0;i<5000&&world.mission_stage()==global_engine::MissionStage::DeliverPackage;++i){
         const auto&p=world.player_position();
         if(p.z>-59.0f+1.0f)world.update(1.0f/60.0f,{0.0f,-1.0f});
@@ -229,6 +229,13 @@ int main(){
     assert(world.story_beat()==9);
     assert(world.mission_stage()==global_engine::MissionStage::MeetMara);
     assert(world.mission_target().x==-256.0f&&world.mission_target().z==-96.0f);
+    std::vector<global_engine::Box> mara_scene;
+    world.gather_dynamic_draw_boxes(mara_scene);
+    bool mara_coat=false;
+    for(const Box& part:mara_scene)
+        mara_coat=mara_coat||(std::abs(part.color.r-0.30f)<1.0e-5f&&
+            std::abs(part.color.g-0.075f)<1.0e-5f&&std::abs(part.color.b-0.105f)<1.0e-5f);
+    assert(mara_coat&&mara_scene.size()<480);
     auto walk_axis=[&](bool along_x,float destination){
         for(int step=0;step<20000;++step){
             const Vec3& p=world.player_position();
@@ -253,8 +260,17 @@ int main(){
     assert(world.story_beat()==10);
     assert(world.mission_target().x==288.0f&&world.mission_target().z==-192.0f);
     for(int i=0;i<230;++i)world.update(1.0f/60.0f,{0,0});
-    assert(world.story_beat()==11);
+    assert(world.story_beat()==10);
     walk_axis(true,288.0f);
+    walk_axis(false,-174.0f);
+    assert(world.story_beat()==11);
+    std::vector<global_engine::Box> guard_scene;
+    world.gather_dynamic_draw_boxes(guard_scene);
+    bool guard_visible=false;
+    for(const Box& part:guard_scene)
+        guard_visible=guard_visible||(std::abs(part.color.r-0.10f)<1.0e-5f&&
+            std::abs(part.color.g-0.29f)<1.0e-5f&&std::abs(part.color.b-0.34f)<1.0e-5f);
+    assert(guard_visible&&guard_scene.size()<480);
     walk_axis(false,-192.0f);
     bool found_industrial=false;
     for(const WorldChunk& chunk:world.active_chunks())
@@ -262,6 +278,13 @@ int main(){
     assert(found_industrial);
     assert(world.mission_stage()==global_engine::MissionStage::ReachSafehouse);
     assert(world.story_beat()==12);
+    std::vector<global_engine::Box> evidence_scene;
+    world.gather_dynamic_draw_boxes(evidence_scene);
+    bool carried_evidence=false;
+    for(const Box& part:evidence_scene)
+        carried_evidence=carried_evidence||(part.shape==GeometryShape::SoftBox&&
+            std::abs(part.color.r-0.055f)<1.0e-5f&&std::abs(part.half_extent.x-0.20f)<1.0e-5f);
+    assert(carried_evidence&&evidence_scene.size()<480);
     assert(world.mission_target().x==128.0f&&world.mission_target().z==256.0f);
     for(int i=0;i<230;++i)world.update(1.0f/60.0f,{0,0});
     assert(world.story_beat()==13);
