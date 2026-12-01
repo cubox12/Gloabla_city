@@ -1,7 +1,7 @@
 # Capítulo 01 — La última ruta
 
 **Estado:** capítulo jugable en el motor nativo  
-**Personajes:** Nico, Mara, contacto anónimo y radio sin identificar  
+**Personajes:** Nico, Mara, Tavo, contacto anónimo y radio sin identificar  
 **Estructura:** cinco objetivos conectados; el capítulo termina después de recuperar el transmisor del mercado.
 
 ## Apertura
