@@ -58,3 +58,14 @@
 
 - Selects up to eight nearby street/shop lamps and adds warm distance-attenuated point lighting at dusk and night.
 - Replaces selected shop-front facades with framed open-front rooms; interiors sit inside the building shell and remain blocked to traversal.
+
+
+## Interior life, street navigation and character poses
+
+- Makes selected ground-floor homes, shops and workplaces traversable through clear door openings, with collision walls and differentiated interior furniture.
+- Expands the local ambient crowd to eight pedestrians with distinct destinations and daily schedules for commuting, working, shopping, socializing, sheltering and returning home.
+- Adds door-aware grid A* route solving for pedestrian trips through the active streamed neighborhood, keeping closed buildings blocked and enterable rooms connected only through their entrances.
+- Adds a shared animation-clip pose driver for idle, walk, run, sit, work, shop and sleep; current low-poly body segments consume its joint channels without claiming full weighted skinning.
+- Reduces tapered character mesh tessellation to control mobile vertex and VBO memory growth.
+- Tests portal-only navigation, closed-door blocking, animation pose channels, interior traversal and NPC building visits.
+- Documents current limits: no city-wide persistent path service, authored texture atlases, screen-space reflections, per-point-light shadow maps or fully skinned character assets yet.
