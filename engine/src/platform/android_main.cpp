@@ -152,8 +152,13 @@ struct AudioFeedback {
                 phase+=two_pi*frequency/44100.0f;
                 wave=std::sin(phase)+0.12f*std::sin(phase*2.0f);
             }
-            const float gain=effect==5?0.22f:(effect==7?0.10f:(effect==6?0.08f:
-                (effect==4?0.055f:(effect==2?0.12f:(effect==1?0.16f:0.15f))));
+            float gain=0.15f;
+            if(effect==5)gain=0.22f;
+            else if(effect==7)gain=0.10f;
+            else if(effect==6)gain=0.08f;
+            else if(effect==4)gain=0.055f;
+            else if(effect==2)gain=0.12f;
+            else if(effect==1)gain=0.16f;
             const SLint16 sample=static_cast<SLint16>(std::max(-1.0f,std::min(1.0f,wave*envelope*gain))*32767.0f);
             samples[static_cast<std::size_t>(i)*2U]=sample;
             samples[static_cast<std::size_t>(i)*2U+1U]=sample;
