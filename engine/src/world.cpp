@@ -1612,7 +1612,6 @@ void CityWorld::update(float delta,const InputState&input){
         dialogue_timer_-=dt;
         if(dialogue_timer_<=0.0f){
             if(dialogue_phase_==1U){
-                const AmbientNpc&speaker=ambient_npcs_[dialogue_npc_index_];
                 dialogue_phase_=2U;
                 switch(mission_stage_){
                     case MissionStage::FindVehicle:dialogue_line_id_=13U;break;
