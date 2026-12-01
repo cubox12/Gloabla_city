@@ -92,3 +92,5 @@ El boton de accion tactil permite iniciar conversaciones con vecinos, entrar por
 Se eleva la proporcion de edificios con planta baja amueblada y accesible a cerca del 75%. Las marcas de los cruces peatonales se bajan para quedar mas cerca del nivel del asfalto. El ciclo de dia y noche se conserva en unos 45 minutos reales por jornada; el renderer ya selecciona sombras de 768/1024/1536 px, distancias de dibujo y luces locales segun el hardware.
 
 Limitaciones: el dialogo sigue siendo corto y guionizado, no una conversacion libre; las voces dependen del motor TTS y los paquetes instalados en Android. Los objetos se representan con animaciones y props ligeros, no con fisica completa. La ciudad mantiene una simulacion de ocho residentes cercanos y no guarda rutinas persistentes fuera del area activa.
+
+- Street greetings stay out of the way of play: entering an interior or starting a furniture action closes the active exchange and clears its HUD caption.
