@@ -687,6 +687,11 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
         const float panel_height=216.0f;
         const float scale=std::max(1.15f,std::min(2.5f,
             std::min(static_cast<float>(width_)/500.0f,static_cast<float>(height_)/260.0f)));
+        if(world.cinematic_active()){
+            rect(0,0,static_cast<float>(width_),24.0f,{0.005f,0.008f,0.012f,0.88f});
+            rect(0,static_cast<float>(height_)-24.0f,static_cast<float>(width_),24.0f,
+                {0.005f,0.008f,0.012f,0.88f});
+        }
         rect(12,12,panel_width,panel_height,{0.025f,0.055f,0.075f,0.90f});
         rect(12,12,5,panel_height,complete?Color{0.20f,0.86f,0.36f,1}:Color{0.05f,0.76f,0.92f,1});
         const Color white{0.91f,0.95f,0.96f,1};
@@ -741,8 +746,9 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
         const int hour_value=(time_minute/60)%24;
         const int minute_value=time_minute%60;
         char environment_line[48]{};
-        std::snprintf(environment_line,sizeof(environment_line),"HORA %02d %02d  %s",
-            hour_value,minute_value,world.weather_name());
+        const int temperature=static_cast<int>(environment.temperature_c+0.5f);
+        std::snprintf(environment_line,sizeof(environment_line),"HORA %02d %02d %s %02d C",
+            hour_value,minute_value,world.weather_name(),temperature);
         draw_text(environment_line,27,188,muted);
         hud_cached_width_=width_;hud_cached_height_=height_;
         hud_cached_distance_=distance;hud_cached_complete_=complete;hud_cached_stage_=stage;
