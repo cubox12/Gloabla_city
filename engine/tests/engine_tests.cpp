@@ -113,6 +113,7 @@ int main(){
     for(int i=0;i<120;++i)cinematic_lock_world.update(1.0f/60.0f,{0,-1.0f});
     assert(cinematic_lock_world.player_position().z< -0.5f);
     assert(world.ambient_npc_count()==8);
+    assert(world.streaming_stats().world_chunks_per_axis==96);
     assert(world.ambient_npc_curiosity(4)>world.ambient_npc_curiosity(3));
     assert(world.ambient_npc_sociability(5)>world.ambient_npc_sociability(6));
     assert(world.ambient_npc_patience(3)>world.ambient_npc_patience(2));
