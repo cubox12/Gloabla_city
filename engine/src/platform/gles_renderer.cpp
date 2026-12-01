@@ -646,9 +646,12 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
     const int distance=std::max(0,static_cast<int>(world.mission_distance()+0.5f));
     const bool complete=world.mission_completed();
     const int stage=static_cast<int>(world.mission_stage());
+    const int time_minute=static_cast<int>(world.environment().time_of_day_hours*60.0f);
+    const int weather=static_cast<int>(world.environment().weather);
     if(hud_cached_width_!=width_||hud_cached_height_!=height_||
        hud_cached_distance_!=distance||hud_cached_complete_!=complete||hud_cached_stage_!=stage||
-       hud_cached_story_beat_!=static_cast<int>(world.story_beat())){
+       hud_cached_story_beat_!=static_cast<int>(world.story_beat())||
+       hud_cached_minute_!=time_minute||hud_cached_weather_!=weather){
         hud_vertices_.clear();
         hud_vertices_.reserve(36000);
         auto add_vertex=[&](float px,float py,const Color&color){
@@ -661,7 +664,7 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
             add_vertex(x,y,color);add_vertex(x+w,y+h,color);add_vertex(x,y+h,color);
         };
         const float panel_width=std::min(static_cast<float>(width_-24),520.0f);
-        const float panel_height=188.0f;
+        const float panel_height=216.0f;
         const float scale=std::max(1.15f,std::min(2.5f,
             std::min(static_cast<float>(width_)/500.0f,static_cast<float>(height_)/260.0f)));
         rect(12,12,panel_width,panel_height,{0.025f,0.055f,0.075f,0.90f});
@@ -715,9 +718,16 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
         draw_text(world.story_caption(),27,105,muted);
         draw_text(world.mission_instruction(),27,132,white);
         draw_text("JOYSTICK IZQ  CAMARA DER",27,159,muted);
+        const int hour_value=(time_minute/60)%24;
+        const int minute_value=time_minute%60;
+        char environment_line[48]{};
+        std::snprintf(environment_line,sizeof(environment_line),"HORA %02d %02d  %s",
+            hour_value,minute_value,world.weather_name());
+        draw_text(environment_line,27,188,muted);
         hud_cached_width_=width_;hud_cached_height_=height_;
         hud_cached_distance_=distance;hud_cached_complete_=complete;hud_cached_stage_=stage;
         hud_cached_story_beat_=static_cast<int>(world.story_beat());
+        hud_cached_minute_=time_minute;hud_cached_weather_=weather;
         hud_vertex_count_=static_cast<GLsizei>(hud_vertices_.size()/10U);
         glBindBuffer(GL_ARRAY_BUFFER,hud_vertex_buffer_);
         glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(hud_vertices_.size()*sizeof(float)),
@@ -891,14 +901,43 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
             dynamic_vertices_.data());
     }
 
-    const Vec3 light_direction=normalize({-0.42f,0.84f,0.34f});
+    const EnvironmentState& environment=world.environment();
+    constexpr float pi=3.14159265358979323846f;
+    const float hour=environment.time_of_day_hours;
+    const float azimuth=hour*(2.0f*pi/24.0f);
+    const float solar_angle=(hour-6.0f)*(pi/12.0f);
+    const float sun_elevation=std::sin(solar_angle);
+    const Vec3 light_direction=normalize({std::cos(azimuth)*0.72f,
+        std::max(0.10f,sun_elevation),std::sin(azimuth)*0.72f});
+    const float dawn=std::max(0.0f,1.0f-std::abs(hour-6.5f)/2.2f);
+    const float dusk=std::max(0.0f,1.0f-std::abs(hour-18.5f)/2.2f);
+    const float warm_horizon=std::max(dawn,dusk);
+    const float sun_strength=environment.daylight*(1.0f-environment.cloud_cover*0.62f);
+    const Vec3 sun_color{
+        sun_strength*(1.0f+warm_horizon*0.18f),
+        sun_strength*(0.94f-warm_horizon*0.16f),
+        sun_strength*(0.84f-warm_horizon*0.30f)};
+    const float day=environment.daylight;
+    const Vec3 ambient_color{0.025f+day*0.235f,0.038f+day*0.270f,0.078f+day*0.285f};
+    Vec3 sky_zenith{0.012f+day*0.24f,0.020f+day*0.43f,0.055f+day*0.60f};
+    Vec3 sky_horizon{0.025f+day*0.55f+warm_horizon*0.20f,
+        0.035f+day*0.66f+warm_horizon*0.12f,
+        0.085f+day*0.70f-warm_horizon*0.10f};
+    const float weather_gray=environment.cloud_cover*0.42f+environment.rain_intensity*0.30f;
+    sky_zenith={sky_zenith.x*(1.0f-weather_gray)+0.18f*weather_gray,
+        sky_zenith.y*(1.0f-weather_gray)+0.21f*weather_gray,
+        sky_zenith.z*(1.0f-weather_gray)+0.24f*weather_gray};
+    const Vec3 fog_color{0.025f+day*0.62f+weather_gray*0.15f,
+        0.040f+day*0.68f+weather_gray*0.16f,
+        0.085f+day*0.70f+weather_gray*0.18f};
+    glClearColor(sky_horizon.x,sky_horizon.y,sky_horizon.z,1.0f);
     const Vec3 light_eye=target+light_direction*120.0f;
     const Mat4 light_view=look_at(light_eye,target);
     const Mat4 light_projection=orthographic(-72.0f,72.0f,-72.0f,72.0f,1.0f,240.0f);
     const Mat4 light_mvp=multiply(light_projection,light_view);
-    const bool shadows_active=shadow_framebuffer_!=0&&shadow_depth_texture_!=0&&
-        shadow_program_!=0&&dynamic_vertex_buffer_!=0&&light_mvp_location_>=0&&
-        shadow_map_location_>=0&&shadows_enabled_location_>=0;
+    const bool shadows_active=environment.daylight>0.10f&&shadow_framebuffer_!=0&&
+        shadow_depth_texture_!=0&&shadow_program_!=0&&dynamic_vertex_buffer_!=0&&
+        light_mvp_location_>=0&&shadow_map_location_>=0&&shadows_enabled_location_>=0;
 
     // Directional depth pass. Chunks are uploaded lazily and share their LOD buffers
     // with the color pass; only nearby sectors contribute to the 1536px shadow map.
@@ -963,6 +1002,23 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
         glUniformMatrix4fv(light_mvp_location_,1,GL_FALSE,light_mvp.v.data());
     glUniform1f(lighting_location_,1.0f);
     glUniform3f(camera_position_location_,eye.x,eye.y,eye.z);
+    if(sun_direction_location_>=0)
+        glUniform3f(sun_direction_location_,light_direction.x,light_direction.y,light_direction.z);
+    if(sun_color_location_>=0)
+        glUniform3f(sun_color_location_,sun_color.x,sun_color.y,sun_color.z);
+    if(ambient_color_location_>=0)
+        glUniform3f(ambient_color_location_,ambient_color.x,ambient_color.y,ambient_color.z);
+    if(fog_color_location_>=0)
+        glUniform3f(fog_color_location_,fog_color.x,fog_color.y,fog_color.z);
+    if(sky_zenith_location_>=0)
+        glUniform3f(sky_zenith_location_,sky_zenith.x,sky_zenith.y,sky_zenith.z);
+    if(sky_horizon_location_>=0)
+        glUniform3f(sky_horizon_location_,sky_horizon.x,sky_horizon.y,sky_horizon.z);
+    if(environment_location_>=0)
+        glUniform4f(environment_location_,environment.daylight,environment.cloud_cover,
+            environment.wetness,environment.rain_intensity);
+    if(fog_density_location_>=0)
+        glUniform1f(fog_density_location_,environment.fog_density*0.14f);
     if(shadows_enabled_location_>=0)
         glUniform1f(shadows_enabled_location_,shadows_active?1.0f:0.0f);
     if(shadow_map_location_>=0){
@@ -1016,10 +1072,14 @@ void GlesRenderer::shutdown(){
     dynamic_vertex_buffer_=0;hud_vertex_buffer_=0;control_vertex_buffer_=0;
     shadow_framebuffer_=0;shadow_depth_texture_=0;program_=0;shadow_program_=0;
     mvp_location_=-1;view_location_=-1;light_mvp_location_=-1;
-    lighting_location_=-1;camera_position_location_=-1;shadow_mvp_location_=-1;
+    lighting_location_=-1;camera_position_location_=-1;
+    sun_direction_location_=-1;sun_color_location_=-1;ambient_color_location_=-1;
+    fog_color_location_=-1;sky_zenith_location_=-1;sky_horizon_location_=-1;
+    environment_location_=-1;fog_density_location_=-1;shadow_mvp_location_=-1;
     shadow_map_location_=-1;shadows_enabled_location_=-1;dynamic_boxes_.clear();
     dynamic_vertices_.clear();hud_vertices_.clear();
     control_vertices_.clear();dynamic_buffer_capacity_bytes_=0;hud_vertex_count_=0;
     hud_cached_width_=0;hud_cached_height_=0;hud_cached_distance_=-1;hud_cached_stage_=-1;
+    hud_cached_minute_=-1;hud_cached_weather_=-1;
 }
 } // namespace global_engine::platform
