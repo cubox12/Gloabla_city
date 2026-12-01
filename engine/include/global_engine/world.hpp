@@ -35,6 +35,7 @@ struct EnvironmentState {
     float rain_intensity{0.0f};
     float fog_density{0.0045f};
     float wetness{0.0f};
+    float lightning_flash{0.0f};
     WeatherKind weather{WeatherKind::Clear};
 };
 enum class MissionStage : std::uint8_t { FindVehicle, DeliverPackage, DeliveryAftermath, MeetMara, RecoverEvidence, ReachSafehouse, ReachMarket, Completed };
