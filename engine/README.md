@@ -3,7 +3,7 @@
 Native C++17 / Android NativeActivity / OpenGL ES 3.0 runtime for GLOBAL CITY.
 
 ## Large-world architecture
-- Procedural 4096 x 4096 world grid (64 x 64 chunks, each 64 world units). Macro-zones are spatially coherent: a dense central downtown, east-side industrial yards, a low-rise old quarter to the west, residential streets to the south, a market/office strip to the north and a mixed outer belt. Each zone uses different height ranges, facade palettes, ground tones, lot offsets and ground-floor architecture; warehouse shutters, historic cornices, home planters and market awnings break the repeated-block silhouette.
+- Procedural 4096 x 4096 world grid (64 x 64 chunks, each 64 world units). Macro-zones are spatially coherent: a dense central downtown, east-side industrial yards, a low-rise old quarter to the west, residential streets to the south, a market/office strip to the north and a mixed outer belt. Each zone uses different height ranges, facade palettes, ground tones, lot offsets and ground-floor architecture; warehouse shutters, historic cornices, home planters and market awnings break the repeated-block silhouette. Landmark chunks add a downtown mast, twin factory stacks, an old-quarter clock tower, a market gate canopy and a residential rooftop garden.
 - Lazy chunk generation around the player; 5 x 5 active window (25 resident chunks maximum).
 - Chunks outside the active window are evicted from CPU memory and their GPU buffers are released.
 - Deterministic streets, dashed road markings, sidewalks, setback building masses, recessed window panels, selective balconies, restrained storefronts, rooftop equipment, cylindrical street lamps and rounded low-poly tree canopies. Tree envelopes are kept outside building footprints and carriageways.
@@ -24,14 +24,14 @@ The first playable chapter now contains four connected objectives rather than en
 
 1. **La última ruta:** Nico is two months behind on rent. An anonymous contact sends him to a blue car at (96, -6). He takes a sealed parcel and is warned not to open it.
 2. **El paso viejo:** the green-lit shutter at (176, -59) accepts the parcel. The radio exchange reveals that the delivery was bait. After the signal disappears, Mara asks Nico to meet her in the old quarter at (-256, -96). Mara appears as a named, individually dressed story character.
-3. **La caja negra:** Mara explains that the package was used to identify them. Nico is sent east to an industrial warehouse at (256, -192) to retrieve a black evidence case. The case is represented in the world while this objective is active.
+3. **La caja negra:** Mara explains that the package was used to identify them. Nico is sent east to an industrial warehouse at (256, -192) to retrieve a black evidence case. The case is represented in the world while this objective is active, with a dedicated warehouse guard visible on approach; once recovered it remains strapped to Nico's back during the safehouse objective.
 4. **El refugio:** the radio warns that the district is being closed. Nico crosses into the southern residential area and reaches the safehouse at (128, 256). The chapter ends with Mara's final line.
 
 The HUD now names each active objective, shows distance and keeps the next action visible. The parcel remains at the original green shutter after delivery instead of disappearing when the later objectives begin. Objectives are proximity-triggered, and routes are placed on the connected street grid.
 
 ## City variation and characters
 
-The city still streams a maximum 5 x 5 chunk window, but chunks now belong to six broad, coordinate-stable districts. Downtown buildings are taller; industrial blocks are wider and lower with loading doors and roof exhausts; the old quarter uses warmer low-rise facades and cornices; residential buildings gain planters; the market uses striped awnings; and the outer belt retains a mixed palette. Lot positions are deterministically offset so adjacent blocks do not form the same four-building silhouette. The ambient pedestrians retain distinct faces, skin/hair tones, outfits and accessories; Mara is a separate mission character rather than a recycled pedestrian.
+The city still streams a maximum 5 x 5 chunk window, but chunks now belong to six broad, coordinate-stable districts. Downtown buildings are taller; industrial blocks are wider and lower with loading doors and roof exhausts; the old quarter uses warmer low-rise facades and cornices; residential buildings gain planters; the market uses striped awnings; and the outer belt retains a mixed palette. Lot positions are deterministically offset so adjacent blocks do not form the same four-building silhouette. The ambient pedestrians retain distinct faces, skin/hair tones, outfits and accessories; one checks a phone while moving, pedestrians gently yield sidewalk space to one another, and Mara is a separate mission character with long hair, a burgundy coat, scarf and earpiece. A warehouse guard named Tavo appears near the evidence objective and warns Nico as he approaches.
 
 ## Build and tests
 ```bash
