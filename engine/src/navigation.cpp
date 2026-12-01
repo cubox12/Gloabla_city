@@ -60,9 +60,9 @@ bool CityNavigation::find_path(const Vec3& start,const Vec3& goal,
     auto world_x=[&](int x){return min_x+(static_cast<float>(x)+0.5f)*cell_size;};
     auto world_z=[&](int z){return min_z+(static_cast<float>(z)+0.5f)*cell_size;};
     auto cell_x=[&](float x){return std::max(0,std::min(width-1,
-        static_cast<int>(std::floor((x-min_x)/cell_size)));};
+        static_cast<int>(std::floor((x-min_x)/cell_size))));};
     auto cell_z=[&](float z){return std::max(0,std::min(height-1,
-        static_cast<int>(std::floor((z-min_z)/cell_size)));};
+        static_cast<int>(std::floor((z-min_z)/cell_size))));};
     const int sx=cell_x(start.x),sz=cell_z(start.z),gx=cell_x(goal.x),gz=cell_z(goal.z);
     const int start_index=index_of(sx,sz),goal_index=index_of(gx,gz);
     auto blocked=[&](int x,int z){
