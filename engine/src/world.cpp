@@ -1676,6 +1676,15 @@ const char* CityWorld::dialogue_caption() const noexcept {
 
 bool CityWorld::interact() noexcept {
     if(cinematic_active()||dialogue_phase_!=0U)return false;
+    if(player_vehicle_occupied_){
+        const Vec3 forward{std::cos(player_vehicle_heading_),0.0f,std::sin(player_vehicle_heading_)};
+        const Vec3 right{-forward.z,0.0f,forward.x};
+        Vec3 exit_position=player_vehicle_position_+right*2.35f;
+        if(collides_with_building(exit_position))exit_position=player_vehicle_position_-right*2.35f;
+        if(collides_with_building(exit_position))return false;
+        player_vehicle_occupied_=false;player_position_=exit_position;
+        player_velocity_={};player_vehicle_speed_=0.0f;sync_chunks();return true;
+    }
     if(player_inside_interior()){
         for(const WorldChunk&chunk:active_chunks_)for(const BuildingInterior&room:chunk.interiors){
             const float dx=std::abs(player_position_.x-room.center.x);
@@ -1699,6 +1708,48 @@ bool CityWorld::interact() noexcept {
     if(door){
         player_position_=door->inside;player_velocity_={};player_action_=PlayerAction::None;
         player_action_timer_=0.0f;sync_chunks();return true;
+    }
+    auto enter_player_car=[&](){
+        player_vehicle_occupied_=true;player_position_=player_vehicle_position_;
+        player_velocity_={};player_action_=PlayerAction::None;player_action_timer_=0.0f;
+        player_facing_={std::cos(player_vehicle_heading_),0.0f,std::sin(player_vehicle_heading_)};
+        sync_chunks();return true;
+    };
+    if(player_vehicle_exists_){
+        const float dx=player_vehicle_position_.x-player_position_.x;
+        const float dz=player_vehicle_position_.z-player_position_.z;
+        if(dx*dx+dz*dz<6.0f*6.0f)return enter_player_car();
+    }
+    if(parked_mission_car_available_){
+        const float dx=vehicle_position_.x-player_position_.x;
+        const float dz=vehicle_position_.z-player_position_.z;
+        if(dx*dx+dz*dz<6.0f*6.0f){
+            player_vehicle_position_=vehicle_position_;player_vehicle_heading_=0.0f;
+            player_vehicle_color_={0.06f,0.25f,0.54f,1.0f};
+            player_vehicle_exists_=true;player_vehicle_stolen_=false;
+            parked_mission_car_available_=false;player_vehicle_health_=1.0f;
+            return enter_player_car();
+        }
+    }
+    std::size_t nearest_car=traffic_vehicles_.size();
+    float nearest_car_squared=5.6f*5.6f;
+    for(std::size_t i=0;i<traffic_vehicles_.size();++i){
+        const TrafficVehicle&car=traffic_vehicles_[i];if(!car.active)continue;
+        const float dx=car.position.x-player_position_.x,dz=car.position.z-player_position_.z;
+        const float distance=dx*dx+dz*dz;
+        if(distance<nearest_car_squared){nearest_car_squared=distance;nearest_car=i;}
+    }
+    if(nearest_car<traffic_vehicles_.size()){
+        TrafficVehicle&car=traffic_vehicles_[nearest_car];
+        player_vehicle_position_=car.position;
+        player_vehicle_heading_=std::atan2(car.forward.z,car.forward.x);
+        player_vehicle_color_=car.color;player_vehicle_health_=1.0f;
+        player_vehicle_exists_=true;player_vehicle_occupied_=true;player_vehicle_stolen_=true;
+        car.active=false;player_vehicle_speed_=std::max(0.0f,car.current_speed*0.45f);
+        wanted_level_=std::min<std::uint8_t>(3U,static_cast<std::uint8_t>(wanted_level_+1U));
+        police_active_=false;police_escape_timer_=0.0f;
+        player_position_=player_vehicle_position_;player_velocity_={};
+        player_action_=PlayerAction::None;player_action_timer_=0.0f;sync_chunks();return true;
     }
     std::size_t nearest=ambient_npcs_.size();
     float nearest_squared=5.8f*5.8f;
@@ -1752,12 +1803,27 @@ bool CityWorld::interact() noexcept {
 }
 const char* CityWorld::interaction_prompt() const noexcept {
     if(cinematic_active())return "ESPERA A QUE TERMINE LA INTRO";
+    if(player_vehicle_occupied_)return "SALIR DEL COCHE";
     if(dialogue_phase_!=0U)return "CONVERSANDO CON UN VECINO";
     if(player_inside_interior())return "USAR MOBILIARIO";
     for(const WorldChunk&chunk:active_chunks_)for(const BuildingInterior&room:chunk.interiors){
         const float dx=room.entrance.x-player_position_.x;
         const float dz=room.entrance.z-player_position_.z;
         if(dx*dx+dz*dz<2.8f*2.8f)return "ENTRAR AL EDIFICIO";
+    }
+    if(player_vehicle_exists_){
+        const float dx=player_vehicle_position_.x-player_position_.x;
+        const float dz=player_vehicle_position_.z-player_position_.z;
+        if(dx*dx+dz*dz<6.0f*6.0f)return "SUBIR AL COCHE";
+    }
+    if(parked_mission_car_available_){
+        const float dx=vehicle_position_.x-player_position_.x,dz=vehicle_position_.z-player_position_.z;
+        if(dx*dx+dz*dz<6.0f*6.0f)return "SUBIR AL COCHE";
+    }
+    for(const TrafficVehicle&car:traffic_vehicles_){
+        if(!car.active)continue;
+        const float dx=car.position.x-player_position_.x,dz=car.position.z-player_position_.z;
+        if(dx*dx+dz*dz<5.6f*5.6f)return "ROBAR COCHE";
     }
     for(const AmbientNpc&npc:ambient_npcs_){
         if(npc.inside_building)continue;
@@ -1824,19 +1890,22 @@ void CityWorld::update(float delta,const InputState&input){
     const auto approach=[md](float v,float target){return v+std::max(-md,std::min(md,target-v));};
     player_velocity_.x=approach(player_velocity_.x,ix*kMoveSpeed);
     player_velocity_.z=approach(player_velocity_.z,iz*kMoveSpeed);
-    Vec3 next=player_position_;
-    next.x=std::max(-kWorldHalfSize+kPlayerRadius,std::min(kWorldHalfSize-kPlayerRadius,next.x+player_velocity_.x*dt));
-    if(!collides_with_building(next))player_position_.x=next.x;else player_velocity_.x=0;
-    next=player_position_;
-    next.z=std::max(-kWorldHalfSize+kPlayerRadius,std::min(kWorldHalfSize-kPlayerRadius,next.z+player_velocity_.z*dt));
-    if(!collides_with_building(next))player_position_.z=next.z;else player_velocity_.z=0;
+    if(player_vehicle_occupied_)update_player_vehicle(dt,{ix,iz});
+    else{
+        Vec3 next=player_position_;
+        next.x=std::max(-kWorldHalfSize+kPlayerRadius,std::min(kWorldHalfSize-kPlayerRadius,next.x+player_velocity_.x*dt));
+        if(!collides_with_building(next))player_position_.x=next.x;else player_velocity_.x=0;
+        next=player_position_;
+        next.z=std::max(-kWorldHalfSize+kPlayerRadius,std::min(kWorldHalfSize-kPlayerRadius,next.z+player_velocity_.z*dt));
+        if(!collides_with_building(next))player_position_.z=next.z;else player_velocity_.z=0;
+    }
     sync_chunks();
     const float anchor_dx=player_position_.x-npc_anchor_position_.x;
     const float anchor_dz=player_position_.z-npc_anchor_position_.z;
     if(anchor_dx*anchor_dx+anchor_dz*anchor_dz>70.0f*70.0f)
         initialize_ambient_npcs();
     update_ambient_npcs(dt);
-    if(dialogue_phase_!=0U&&(player_inside_interior()||player_action_active())){
+    if(dialogue_phase_!=0U&&(player_inside_interior()||player_action_active()||player_vehicle_occupied_)){
         dialogue_phase_=0U;dialogue_timer_=0.0f;
         ++voice_event_id_; // End a street conversation when an indoor action begins.
     }
@@ -1861,7 +1930,7 @@ void CityWorld::update(float delta,const InputState&input){
             }
         }
     }else if(!cinematic_active()&&!player_inside_interior()&&
-             !player_action_active()&&dialogue_cooldown_<=0.0f){
+             !player_action_active()&&!player_vehicle_occupied_&&dialogue_cooldown_<=0.0f){
         std::size_t nearest=ambient_npcs_.size();
         float nearest_distance=5.8f*5.8f;
         for(std::size_t i=0;i<ambient_npcs_.size();++i){
@@ -1905,6 +1974,7 @@ void CityWorld::update(float delta,const InputState&input){
     if(traffic_anchor_dx*traffic_anchor_dx+traffic_anchor_dz*traffic_anchor_dz>90.0f*90.0f)
         initialize_traffic_vehicles();
     update_traffic_vehicles(dt);
+    update_police(dt);
     const float player_speed=std::sqrt(player_velocity_.x*player_velocity_.x+
         player_velocity_.z*player_velocity_.z);
     if(player_speed>0.10f){
