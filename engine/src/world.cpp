@@ -287,7 +287,7 @@ void CityWorld::update_environment(float dt) noexcept {
     environment_.daylight=std::max(0.0f,std::min(1.0f,solar_blend));
     environment_.sun_azimuth_radians=hour*(2.0f*pi/24.0f);
     environment_.cloud_drift=std::fmod(environment_.cloud_drift+
-        dt*(0.0015f+environment_.wind_speed_mps*0.00028f),1.0f);
+        dt*(0.18f+environment_.wind_speed_mps*0.07f),1.0f);
 
     // Weather fronts have different dwell times; all changes are blended rather
     // than switching rain/fog abruptly. The fixed sequence makes tests repeatable.
