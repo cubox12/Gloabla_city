@@ -1054,10 +1054,20 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
     if(fog_density_location_>=0)
         glUniform1f(fog_density_location_,environment.fog_density*0.14f);
     if(local_lights_location_>=0){
-        struct LocalLight {float distance_squared;Vec3 position;};
+        struct LocalLight {float distance_squared;Vec3 position;float strength;};
         std::array<LocalLight,8> nearest{};
-        for(LocalLight&candidate:nearest)candidate.distance_squared=1.0e12f;
+        for(LocalLight&candidate:nearest){candidate.distance_squared=1.0e12f;candidate.strength=0.0f;}
         const float night_factor=(1.0f-environment.daylight)*(1.0f-environment.daylight);
+        auto consider_light=[&](const Vec3&position,float strength){
+            const float dx=position.x-player.x,dz=position.z-player.z;
+            const float distance_squared=dx*dx+dz*dz;
+            if(distance_squared>94.0f*94.0f)return;
+            std::size_t farthest=0;
+            for(std::size_t i=1;i<nearest.size();++i)
+                if(nearest[i].distance_squared>nearest[farthest].distance_squared)farthest=i;
+            if(distance_squared<nearest[farthest].distance_squared)
+                nearest[farthest]={distance_squared,position,strength};
+        };
         if(night_factor>0.04f){
             for(const WorldChunk&chunk:chunks){
                 const float chunk_dx=chunk.center_x-player.x,chunk_dz=chunk.center_z-player.z;
@@ -1070,14 +1080,18 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
                     const bool room_lamp=box.shape==GeometryShape::Ellipsoid&&
                         std::abs(box.center.y-2.20f)<0.002f&&
                         std::abs(box.color.r-0.96f)<0.002f&&std::abs(box.color.g-0.70f)<0.002f;
-                    if(!street_lamp&&!room_lamp)continue;
-                    const float dx=box.center.x-player.x,dz=box.center.z-player.z;
-                    const float distance_squared=dx*dx+dz*dz;
-                    std::size_t farthest=0;
-                    for(std::size_t i=1;i<nearest.size();++i)
-                        if(nearest[i].distance_squared>nearest[farthest].distance_squared)farthest=i;
-                    if(distance_squared<nearest[farthest].distance_squared)
-                        nearest[farthest]={distance_squared,box.center};
+                    if(street_lamp)consider_light(box.center,2.8f);
+                    else if(room_lamp)consider_light(box.center,2.3f);
+                }
+            }
+            // Vehicle headlamps are dynamic lights, so cars illuminate road
+            // surfaces and nearby facades when the sun has gone down.
+            if(environment.daylight<0.38f){
+                for(const Box&box:dynamic_boxes_){
+                    const bool headlamp=box.center.y>0.55f&&box.center.y<1.05f&&
+                        box.half_extent.x<0.22f&&box.half_extent.z<0.22f&&
+                        box.color.r>0.90f&&box.color.g>0.80f&&box.color.b<0.76f;
+                    if(headlamp)consider_light(box.center,4.2f);
                 }
             }
         }
@@ -1087,7 +1101,7 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
             local_light_data[i*4U]=nearest[i].position.x;
             local_light_data[i*4U+1U]=nearest[i].position.y;
             local_light_data[i*4U+2U]=nearest[i].position.z;
-            local_light_data[i*4U+3U]=night_factor*2.8f;
+            local_light_data[i*4U+3U]=night_factor*nearest[i].strength;
         }
         glUniform4fv(local_lights_location_,8,local_light_data.data());
     }
@@ -1147,7 +1161,7 @@ void GlesRenderer::shutdown(){
     lighting_location_=-1;camera_position_location_=-1;
     sun_direction_location_=-1;sun_color_location_=-1;ambient_color_location_=-1;
     fog_color_location_=-1;sky_zenith_location_=-1;sky_horizon_location_=-1;
-    environment_location_=-1;fog_density_location_=-1;local_lights_location_=-1;shadow_mvp_location_=-1;
+    environment_location_=-1;atmosphere_location_=-1;fog_density_location_=-1;local_lights_location_=-1;shadow_mvp_location_=-1;
     shadow_map_location_=-1;shadows_enabled_location_=-1;dynamic_boxes_.clear();
     dynamic_vertices_.clear();hud_vertices_.clear();
     control_vertices_.clear();dynamic_buffer_capacity_bytes_=0;hud_vertex_count_=0;
