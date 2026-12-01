@@ -1787,11 +1787,12 @@ void CityWorld::update_police(float dt) noexcept {
         const Vec3 forward=player_vehicle_occupied_?
             Vec3{std::cos(player_vehicle_heading_),0.0f,std::sin(player_vehicle_heading_)}:player_facing_;
         const Vec3 right{-forward.z,0.0f,forward.x};
-        police_position_=target-forward*44.0f+right*5.2f;
+        const float spawn_distance=player_vehicle_occupied_?44.0f:30.0f;
+        police_position_=target-forward*spawn_distance+right*5.2f;
         if(collides_with_building(police_position_)){
             const float road_x=std::round(target.x/32.0f)*32.0f;
             const float road_z=std::round(target.z/32.0f)*32.0f;
-            police_position_={road_x+5.2f,0.0f,road_z-38.0f};
+            police_position_={road_x+5.2f,0.0f,road_z-(player_vehicle_occupied_?38.0f:27.0f)};
         }
         police_heading_=std::atan2(target.z-police_position_.z,target.x-police_position_.x);
         police_forward_={std::cos(police_heading_),0.0f,std::sin(police_heading_)};
@@ -1816,8 +1817,11 @@ void CityWorld::update_police(float dt) noexcept {
     police_heading_+=std::max(-max_turn,std::min(max_turn,angle_delta));
     police_forward_={std::cos(police_heading_),0.0f,std::sin(police_heading_)};
     const bool on_foot=!player_vehicle_occupied_;
-    const float desired_speed=on_foot&&police_distance_<3.0f?0.0f:
-        (police_distance_>7.0f?15.5f+escalation*2.7f:2.0f);
+    const float max_speed=15.5f+escalation*2.7f;
+    const float foot_intercept_speed=std::max(0.0f,
+        std::min(max_speed,(police_distance_-2.4f)*1.65f));
+    const float desired_speed=on_foot?foot_intercept_speed:
+        (police_distance_>7.0f?max_speed:2.0f);
     const float accel=desired_speed>police_speed_?3.8f+escalation*0.8f:7.2f+escalation;
     police_speed_+=std::max(-accel*dt,std::min(accel*dt,desired_speed-police_speed_));
     Vec3 next=police_position_+police_forward_*(police_speed_*dt);
@@ -1833,7 +1837,7 @@ void CityWorld::update_police(float dt) noexcept {
     police_distance_=std::sqrt(new_dx*new_dx+new_dz*new_dz);
     if(player_vehicle_occupied_&&police_distance_<4.6f&&std::abs(player_vehicle_speed_)<3.0f)
         player_vehicle_speed_*=std::max(0.0f,1.0f-0.32f*dt);
-    if(on_foot&&police_distance_<2.55f)police_contact_timer_+=dt;
+    if(on_foot&&police_distance_<4.6f)police_contact_timer_+=dt;
     else police_contact_timer_=std::max(0.0f,police_contact_timer_-dt*0.45f);
     if(police_contact_timer_>=1.35f){
         wanted_level_=0U;police_active_=false;police_speed_=0.0f;
