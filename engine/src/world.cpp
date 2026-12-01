@@ -1284,6 +1284,14 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         append_humanoid(out,npc.position,shirt,pants,npc.facing,
             npc.animation_phase,intensity,true,npc_skin[i],npc_hair[i],
             static_cast<int>((i+1U)%5U));
+        if(environment_.rain_intensity>0.42f&&npc.sheltering){
+            const Vec3 umbrella{npc.position.x,npc.position.y+2.28f,npc.position.z};
+            Box canopy{umbrella,{0.72f,0.12f,0.72f},{0.12f,0.20f,0.27f,1},false};
+            canopy.shape=GeometryShape::Ellipsoid;out.push_back(canopy);
+            Box handle{{umbrella.x,umbrella.y-0.43f,umbrella.z},{0.028f,0.42f,0.028f},
+                {0.12f,0.13f,0.14f,1},false};
+            handle.shape=GeometryShape::Cylinder;out.push_back(handle);
+        }
         if(i==4U){
             // One pedestrian checks a phone while walking, grounding the street crowd.
             const Vec3 right{npc.facing.z,0.0f,-npc.facing.x};
@@ -1295,6 +1303,21 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
                 {0.20f,0.62f,0.70f,1},false};
             screen.yaw=handset.yaw;
             out.push_back(screen);
+        }
+    }
+
+    if(environment_.rain_intensity>0.20f){
+        // Deterministic rain streaks stay near the player instead of covering the whole world.
+        const float time=npc_elapsed_;
+        for(int i=0;i<34;++i){
+            const float fi=static_cast<float>(i);
+            const float x=std::fmod(fi*7.13f+time*5.7f,28.0f)-14.0f;
+            const float z=std::fmod(fi*11.71f+time*8.9f,28.0f)-14.0f;
+            const float y=1.4f+std::fmod(fi*2.37f+time*15.0f,8.0f);
+            Box drop{{player_position_.x+x,y,player_position_.z+z},
+                {0.012f,0.26f,0.012f},{0.48f,0.64f,0.78f,
+                    0.18f+environment_.rain_intensity*0.22f},false};
+            drop.yaw=0.12f;drop.pitch=0.10f;out.push_back(drop);
         }
     }
 
