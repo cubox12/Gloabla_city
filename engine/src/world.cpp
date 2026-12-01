@@ -1015,11 +1015,6 @@ void CityWorld::update(float delta,const InputState&input){
         mission_state_=MissionState::Completed;
         story_beat_=14;story_line_timer_=0.0f;
     }
-    // The warehouse guard speaks only when Nico is close enough to notice him.
-    if(mission_stage_==MissionStage::RecoverEvidence&&story_beat_==10&&mission_distance_<=22.0f){
-        story_beat_=11;
-        story_line_timer_=0.0f;
-    }
     // Timed radio exchanges move the story forward without skipping objectives.
     if((story_beat_>=5&&story_beat_<=7)||story_beat_==8||story_beat_==12){
         story_line_timer_+=dt;
@@ -1037,6 +1032,11 @@ void CityWorld::update(float delta,const InputState&input){
     mdx=player_position_.x-mission_target_.x;
     mdz=player_position_.z-mission_target_.z;
     mission_distance_=std::sqrt(mdx*mdx+mdz*mdz);
+    // Evaluate this after recomputing distance for a newly selected objective.
+    if(mission_stage_==MissionStage::RecoverEvidence&&story_beat_==10&&mission_distance_<=22.0f){
+        story_beat_=11;
+        story_line_timer_=0.0f;
+    }
 }
 void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
     const float player_speed=std::sqrt(player_velocity_.x*player_velocity_.x+
