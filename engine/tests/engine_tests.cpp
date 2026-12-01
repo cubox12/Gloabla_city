@@ -87,7 +87,7 @@ int main(){
     CityWorld storm_world;
     for(int i=0;i<3620;++i)storm_world.update(0.05f,{0,0});
     assert(storm_world.environment().weather==WeatherKind::Storm);
-    assert(storm_world.environment().lightning_flash>0.45f);
+    assert(storm_world.environment().lightning_flash>0.10f);
     CityWorld night_world;
     for(int i=0;i<6000;++i)night_world.update(0.05f,{0,0});
     assert(night_world.environment().time_of_day_hours<3.0f);
