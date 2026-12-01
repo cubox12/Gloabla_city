@@ -3,6 +3,8 @@
 #include <android/input.h>
 #include <android/log.h>
 #include <android/native_window.h>
+#include <android/native_activity.h>
+#include <jni.h>
 #include <android_native_app_glue.h>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -21,6 +23,27 @@ namespace {
 using namespace global_engine;
 using namespace global_engine::platform;
 struct Touch { float x{0.0f},y{0.0f}; bool joystick{false},camera{false}; };
+
+void speak_system_voice(ANativeActivity* activity,const char* text,int speaker){
+    if(!activity||!activity->vm||!activity->clazz||!text||!*text)return;
+    JNIEnv* env=nullptr;bool attached=false;
+    const jint state=activity->vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_6);
+    if(state==JNI_EDETACHED){
+        if(activity->vm->AttachCurrentThread(&env,nullptr)!=JNI_OK)return;
+        attached=true;
+    }else if(state!=JNI_OK||!env)return;
+    jclass activity_class=env->GetObjectClass(activity->clazz);
+    if(activity_class){
+        const jmethodID method=env->GetMethodID(activity_class,"speakLine","(Ljava/lang/String;I)V");
+        if(method){
+            jstring phrase=env->NewStringUTF(text);
+            if(phrase){env->CallVoidMethod(activity->clazz,method,phrase,static_cast<jint>(speaker));env->DeleteLocalRef(phrase);}
+        }
+        if(env->ExceptionCheck())env->ExceptionClear();
+        env->DeleteLocalRef(activity_class);
+    }
+    if(attached)activity->vm->DetachCurrentThread();
+}
 struct AudioFeedback {
     SLObjectItf engine_object{nullptr},output_mix_object{nullptr},player_object{nullptr};
     SLEngineItf engine{nullptr};
@@ -151,6 +174,7 @@ struct State {
     bool ready{false};
     bool cinematic_camera_active{false};
     float step_elapsed{0.0f},ambience_elapsed{0.0f},last_thunder{0.0f};
+    std::uint32_t last_voice_event{0};
     int joystick_pointer{-1};
     std::unordered_map<int,Touch> touches;
     std::chrono::steady_clock::time_point last;
@@ -359,6 +383,11 @@ extern "C" void android_main(android_app* app) {
                 s.input.move_x,s.input.move_z,s.camera.yaw);
             const InputState world_input{movement.move_x,movement.move_z};
             s.world.update(dt,world_input);
+            const std::uint32_t voice_event=s.world.voice_event_id();
+            if(voice_event!=s.last_voice_event){
+                s.last_voice_event=voice_event;
+                speak_system_voice(app->activity,s.world.dialogue_caption(),s.world.voice_speaker_id());
+            }
 
             // Three restrained camera beats introduce the city before returning
             // control to the player. Movement is locked by the world during them.
