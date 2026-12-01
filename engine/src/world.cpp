@@ -138,6 +138,24 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
             {0.027f,0.038f,0.033f},skin,face_yaw);
         ellipsoid(p+f*0.126f+Vec3{0,1.704f+bob,0},
             {0.038f,0.009f,0.011f},{0.24f,0.075f,0.065f,1},face_yaw);
+    }else{
+        // Mid/far pedestrians keep a compact readable face without the 12-ellipsoid
+        // close-up eye set. This visual LOD saves VBO vertices but retains expression.
+        const float face_yaw=std::atan2(f.x,f.z);
+        const Color eye_white{0.78f,0.76f,0.68f,1.0f};
+        const Color dark_iris{0.085f,0.062f,0.045f,1.0f};
+        for(float side:{-1.0f,1.0f}){
+            Box eye{p+f*0.112f+right*(side*0.052f)+Vec3{0,1.805f+bob,0},
+                {0.029f,0.022f,0.014f},eye_white,false};
+            eye.yaw=face_yaw;out.push_back(eye);
+            Box pupil{eye.center+f*0.014f,{0.008f,0.010f,0.006f},dark_iris,false};
+            pupil.yaw=face_yaw;out.push_back(pupil);
+        }
+        Box nose{p+f*0.142f+Vec3{0,1.755f+bob,0},{0.020f,0.030f,0.024f},skin,false};
+        nose.yaw=face_yaw;out.push_back(nose);
+        Box mouth{p+f*0.126f+Vec3{0,1.704f+bob,0},{0.030f,0.007f,0.009f},
+            {0.24f,0.075f,0.065f,1.0f},false};
+        mouth.yaw=face_yaw;out.push_back(mouth);
     }
 
     // Arms are two tapered-looking articulated segments with hands.
@@ -1514,6 +1532,14 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         {0.26f,0.20f,0.15f,1},{0.13f,0.17f,0.21f,1}}};
     const std::array<float,8> npc_height{{1.00f,0.94f,1.08f,0.97f,1.02f,1.04f,0.91f,1.11f}};
     const std::array<float,8> npc_width{{0.92f,1.05f,1.10f,0.95f,0.98f,1.03f,0.90f,1.08f}};
+    std::size_t detailed_npc=ambient_npcs_.size();
+    float nearest_npc_distance=1.0e30f;
+    for(std::size_t i=0;i<ambient_npcs_.size();++i){
+        const float dx=ambient_npcs_[i].position.x-player_position_.x;
+        const float dz=ambient_npcs_[i].position.z-player_position_.z;
+        const float distance=dx*dx+dz*dz;
+        if(distance<nearest_npc_distance){nearest_npc_distance=distance;detailed_npc=i;}
+    }
     for(std::size_t i=0;i<ambient_npcs_.size();++i){
         const AmbientNpc& npc=ambient_npcs_[i];
         const Color shirt=npc_shirts[i];
@@ -1529,8 +1555,9 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         else if(npc.activity==NpcActivity::Resting)
             npc_clip=(environment_.time_of_day_hours>=22.0f||
                 environment_.time_of_day_hours<6.0f)?AnimationClip::Sleep:AnimationClip::Sit;
+        const bool detailed_face=i==detailed_npc;
         append_humanoid(out,npc.position,shirt,pants,npc.facing,
-            npc.animation_phase,intensity,true,npc_skin[i],npc_hair[i],
+            npc.animation_phase,intensity,detailed_face,npc_skin[i],npc_hair[i],
             static_cast<int>((i+1U)%5U),npc_height[i],npc_width[i],npc_clip);
         if(environment_.rain_intensity>0.42f&&npc.sheltering){
             const Vec3 umbrella{npc.position.x,npc.position.y+2.28f,npc.position.z};
