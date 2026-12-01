@@ -1,4 +1,6 @@
 #include "global_engine/world.hpp"
+#include "global_engine/navigation.hpp"
+#include "global_engine/animation.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -42,7 +44,7 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
                       const Vec3& forward,float phase,float intensity,bool detailed_face=false,
                       Color skin={0.72f,0.52f,0.39f,1.0f},
                       Color hair={0.075f,0.065f,0.055f,1.0f},int outfit_style=0,
-                      float body_height=1.0f,float body_width=1.0f) {
+                      float body_height=1.0f,float body_width=1.0f,AnimationClip clip=AnimationClip::Walk) {
     const std::size_t first_part=out.size();
     const Color shoes{0.055f,0.062f,0.072f,1.0f};
     const float amount=std::max(0.0f,std::min(1.0f,intensity));
@@ -50,11 +52,12 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
     const Vec3 f=forward_length>1.0e-4f?
         Vec3{forward.x/forward_length,0.0f,forward.z/forward_length}:Vec3{0.0f,0.0f,-1.0f};
     const Vec3 right{f.z,0.0f,-f.x};
-    const float swing=std::sin(phase)*0.19f*amount;
-    const float opposite=-swing;
-    const float left_lift=std::max(0.0f,std::sin(phase))*0.085f*amount;
-    const float right_lift=std::max(0.0f,-std::sin(phase))*0.085f*amount;
-    const float bob=0.025f*amount*(0.5f+0.5f*std::sin(phase*2.0f));
+    const HumanoidPose pose=evaluate_humanoid_pose(clip,phase,intensity);
+    const float swing=pose.left_hip_swing;
+    const float opposite=pose.right_hip_swing;
+    const float left_lift=pose.left_foot_lift;
+    const float right_lift=pose.right_foot_lift;
+    const float bob=pose.body_bob;
 
     auto ellipsoid=[&](const Vec3&center,const Vec3&half,const Color&color,
                        float yaw=0.0f,float pitch=0.0f){
@@ -86,7 +89,7 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
     // Pelvis, chest, neck, head and hair create a readable human silhouette.
     ellipsoid({p.x,0.99f+bob,p.z},{0.215f,0.16f,0.145f},pants);
     const float body_yaw=std::atan2(f.x,f.z);
-    Box torso{{p.x,1.30f+bob,p.z},{0.255f,0.315f,0.165f},shirt,false};
+    Box torso{{p.x+f.x*pose.torso_lean,1.30f+bob,p.z+f.z*pose.torso_lean},{0.255f,0.315f,0.165f},shirt,false};
     torso.shape=GeometryShape::TaperedTorso;
     torso.yaw=body_yaw;
     out.push_back(torso);
@@ -139,8 +142,8 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
     }
 
     // Arms are two tapered-looking articulated segments with hands.
-    const float arm_left=std::sin(phase+3.14159265f)*0.15f*amount;
-    const float arm_right=-arm_left;
+    const float arm_left=pose.left_arm_swing;
+    const float arm_right=pose.right_arm_swing;
     const Vec3 left_shoulder=p+right*(-0.275f)+Vec3{0,1.46f+bob,0};
     const Vec3 left_elbow=p+right*(-0.335f)+f*arm_left+Vec3{0,1.12f+bob,0};
     const Vec3 left_wrist=p+right*(-0.36f)+f*(arm_left*1.45f)+Vec3{0,0.89f+bob,0};
@@ -213,10 +216,10 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
 
     // Separate thighs and shins animate around the hip and knee, not as rigid blocks.
     const Vec3 left_hip=p+right*(-0.12f)+f*(swing*0.18f)+Vec3{0,0.94f+bob,0};
-    const Vec3 left_knee=p+right*(-0.13f)+f*swing+Vec3{0,0.52f+left_lift*0.30f,0};
+    const Vec3 left_knee=p+right*(-0.13f)+f*swing+Vec3{0,0.52f+left_lift*0.30f+pose.left_knee_bend*0.18f,0};
     const Vec3 left_ankle=p+right*(-0.13f)+f*(swing*0.72f)+Vec3{0,0.17f+left_lift,0};
     const Vec3 right_hip=p+right*0.12f+f*(opposite*0.18f)+Vec3{0,0.94f+bob,0};
-    const Vec3 right_knee=p+right*0.13f+f*opposite+Vec3{0,0.52f+right_lift*0.30f,0};
+    const Vec3 right_knee=p+right*0.13f+f*opposite+Vec3{0,0.52f+right_lift*0.30f+pose.right_knee_bend*0.18f,0};
     const Vec3 right_ankle=p+right*0.13f+f*(opposite*0.72f)+Vec3{0,0.17f+right_lift,0};
     segment(left_hip,left_knee,0.125f,pants);
     segment(left_knee,left_ankle,0.088f,pants);
@@ -963,7 +966,7 @@ void CityWorld::initialize_ambient_npcs() noexcept {
         npc.activity=NpcActivity::Commuting;
         npc.routine_pause=2.5f+static_cast<float>(index)*0.8f;
         npc.sheltering=false;npc.inside_building=false;npc.exiting_building=false;
-        npc.nav_count=0;npc.nav_index=0;npc.building_visits=0;
+        npc.nav_points.clear();npc.nav_count=0;npc.nav_index=0;npc.building_visits=0;
         npc.routine_initialized=false;
         const Vec3 target=direction>0?end:start;
         const Vec3 delta=target-position;
@@ -1025,12 +1028,54 @@ void CityWorld::initialize_ambient_npcs() noexcept {
 void CityWorld::update_ambient_npcs(float dt) noexcept {
     const float hour=environment_.time_of_day_hours;
     auto push_waypoint=[](AmbientNpc&npc,const Vec3&point){
-        if(npc.nav_count<npc.nav_points.size())npc.nav_points[npc.nav_count++]=point;
+        if(npc.nav_points.size()<256U)npc.nav_points.push_back(point);
+        npc.nav_count=npc.nav_points.size();
     };
     auto begin_trip=[&](AmbientNpc&npc,const BuildingInterior&destination){
-        npc.nav_count=0;npc.nav_index=0;
+        npc.nav_points.clear();npc.nav_count=0;npc.nav_index=0;
         npc.destination_interior=destination;
         npc.exiting_building=npc.inside_building;
+
+        // Build a local navigation field from the streamed city. Each furnished
+        // ground floor becomes one obstacle with a single legal doorway crossing;
+        // closed buildings remain solid obstacles.
+        std::vector<NavigationObstacle> obstacles;
+        std::vector<NavigationPortal> portals;
+        obstacles.reserve(160U);portals.reserve(64U);
+        for(const WorldChunk&chunk:active_chunks_){
+            for(const BuildingInterior&room:chunk.interiors){
+                const float min_x=room.center.x-room.half_width;
+                const float max_x=room.center.x+room.half_width;
+                const float min_z=room.center.z-room.half_depth;
+                const float max_z=room.center.z+room.half_depth;
+                const std::int32_t portal_index=static_cast<std::int32_t>(portals.size());
+                portals.push_back({room.center.x,min_z,1.45f});
+                obstacles.push_back({min_x,max_x,min_z,max_z,portal_index});
+            }
+            for(const Box&building:chunk.collision_boxes){
+                if(building.half_extent.x<2.5f||building.half_extent.z<2.5f)continue;
+                const bool represented_by_room=std::any_of(chunk.interiors.begin(),
+                    chunk.interiors.end(),[&](const BuildingInterior&room){
+                        return std::abs(room.center.x-building.center.x)<0.2f&&
+                               std::abs(room.center.z-building.center.z)<0.2f;
+                    });
+                if(represented_by_room)continue;
+                obstacles.push_back({building.center.x-building.half_extent.x,
+                    building.center.x+building.half_extent.x,
+                    building.center.z-building.half_extent.z,
+                    building.center.z+building.half_extent.z,-1});
+            }
+        }
+        std::vector<Vec3> solved_path;
+        if(CityNavigation::find_path(npc.position,destination.inside,obstacles,portals,
+                                     solved_path,2.0f,65536U)){
+            npc.nav_points=std::move(solved_path);
+            npc.nav_count=npc.nav_points.size();
+            npc.nav_index=npc.nav_count>1U?1U:0U;
+            return;
+        }
+
+        // Conservative fallback for a temporarily incomplete streamed nav field.
         Vec3 origin=npc.position;
         if(npc.inside_building){
             push_waypoint(npc,npc.current_interior.entrance);
@@ -1148,14 +1193,19 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
             if(distance<0.34f){
                 npc.position=target;
                 ++npc.nav_index;
-                if(npc.exiting_building&&npc.nav_index==1U){
-                    npc.inside_building=false;npc.exiting_building=false;
+                if(npc.exiting_building){
+                    const float room_dx=std::abs(npc.position.x-npc.current_interior.center.x);
+                    const float room_dz=npc.position.z-npc.current_interior.center.z;
+                    const bool still_inside=room_dx<npc.current_interior.half_width-0.15f&&
+                        room_dz>-npc.current_interior.half_depth+0.15f&&
+                        room_dz<npc.current_interior.half_depth-0.15f;
+                    if(!still_inside){npc.inside_building=false;npc.exiting_building=false;}
                 }
                 if(npc.nav_index>=npc.nav_count){
                     npc.inside_building=true;
                     npc.current_interior=npc.destination_interior;
                     ++npc.building_visits;
-                    npc.nav_count=0;npc.nav_index=0;npc.walking=false;
+                    npc.nav_points.clear();npc.nav_count=0;npc.nav_index=0;npc.walking=false;
                 }
                 continue;
             }
@@ -1427,10 +1477,12 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         out.push_back(shadow);
     };
     contact_shadow(player_position_,0.43f,0.34f,0.34f);
+    const AnimationClip player_clip=player_speed>5.0f?AnimationClip::Run:
+        (player_speed>0.10f?AnimationClip::Walk:AnimationClip::Idle);
     append_humanoid(out,player_position_,{0.12f,0.35f,0.62f,1},{0.12f,0.15f,0.19f,1},
         player_facing_,player_animation_phase_,
         std::min(1.0f,player_speed/kMoveSpeed),true,
-        {0.72f,0.52f,0.39f,1},{0.055f,0.045f,0.040f,1},0);
+        {0.72f,0.52f,0.39f,1},{0.055f,0.045f,0.040f,1},0,1.0f,1.0f,player_clip);
     auto draw_parcel=[&](const Vec3&position,bool placed){
         const Color cardboard{0.61f,0.39f,0.20f,1};
         const Color tape{0.83f,0.69f,0.43f,1};
@@ -1469,9 +1521,18 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         const Color pants=npc_pants[i];
         contact_shadow(npc.position,0.42f,0.33f,0.27f);
         const float intensity=npc.watching?0.14f:(npc.walking?0.82f:0.05f);
+        AnimationClip npc_clip=AnimationClip::Idle;
+        if(npc.walking)npc_clip=npc.activity==NpcActivity::Commuting?
+            AnimationClip::Run:AnimationClip::Walk;
+        else if(npc.activity==NpcActivity::Working)npc_clip=AnimationClip::Work;
+        else if(npc.activity==NpcActivity::Shopping)npc_clip=AnimationClip::Shop;
+        else if(npc.activity==NpcActivity::Socializing)npc_clip=AnimationClip::Sit;
+        else if(npc.activity==NpcActivity::Resting)
+            npc_clip=(environment_.time_of_day_hours>=22.0f||
+                environment_.time_of_day_hours<6.0f)?AnimationClip::Sleep:AnimationClip::Sit;
         append_humanoid(out,npc.position,shirt,pants,npc.facing,
             npc.animation_phase,intensity,true,npc_skin[i],npc_hair[i],
-            static_cast<int>((i+1U)%5U),npc_height[i],npc_width[i]);
+            static_cast<int>((i+1U)%5U),npc_height[i],npc_width[i],npc_clip);
         if(environment_.rain_intensity>0.42f&&npc.sheltering){
             const Vec3 umbrella{npc.position.x,npc.position.y+2.28f,npc.position.z};
             Box canopy{umbrella,{0.72f,0.12f,0.72f},{0.12f,0.20f,0.27f,1},false};
