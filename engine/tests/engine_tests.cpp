@@ -48,6 +48,13 @@ int main(){
     assert(world.building_count()==100);
     for(const WorldChunk& chunk:world.active_chunks())assert(chunk.district_style==0);
     assert(world.static_box_count()>1000);
+    std::size_t furnished_displays=0;
+    for(const WorldChunk& chunk:world.active_chunks())
+        for(const Box& box:chunk.high_detail_boxes)
+            if(std::abs(box.center.y-1.54f)<1.0e-5f&&
+               std::abs(box.half_extent.z-0.018f)<1.0e-5f&&
+               std::abs(box.color.r-0.055f)<1.0e-5f)++furnished_displays;
+    assert(furnished_displays>=30);
     bool downtown_landmark=false;
     for(const WorldChunk& chunk:world.active_chunks())if(chunk.x==0&&chunk.z==0)
         for(const Box& box:chunk.high_detail_boxes)
@@ -61,6 +68,27 @@ int main(){
     for(int i=0;i<250;++i)intro_world.update(1.0f/60.0f,{0,0});
     assert(intro_world.story_beat()==1);
     assert(world.ambient_npc_count()==5);
+    CityWorld routine_world;
+    routine_world.update(1.0f/60.0f,{0,0});
+    assert(routine_world.ambient_npc_activity(0)==NpcActivity::Commuting);
+    assert(routine_world.ambient_npc_activity(1)==NpcActivity::Working);
+    assert(routine_world.ambient_npc_activity(2)==NpcActivity::Working);
+    CityWorld weather_world;
+    const float starting_hour=weather_world.environment().time_of_day_hours;
+    for(int i=0;i<2300;++i)weather_world.update(0.05f,{0,0});
+    assert(weather_world.environment().time_of_day_hours>starting_hour+6.0f);
+    assert(weather_world.environment().weather==WeatherKind::Rain);
+    assert(weather_world.environment().rain_intensity>0.45f);
+    assert(weather_world.environment().wetness>0.40f);
+    assert(weather_world.ambient_npc_activity(1)==NpcActivity::Sheltering);
+    std::vector<Box> rainy_scene;
+    weather_world.gather_dynamic_draw_boxes(rainy_scene);
+    assert(rainy_scene.size()>=370);
+    CityWorld night_world;
+    for(int i=0;i<6000;++i)night_world.update(0.05f,{0,0});
+    assert(night_world.environment().time_of_day_hours<3.0f);
+    assert(night_world.environment().daylight<0.10f);
+    assert(std::string(night_world.weather_name()).size()>3);
     std::size_t benches=0;
     for(const WorldChunk&chunk:world.active_chunks())for(const Box&box:chunk.high_detail_boxes)
         if(std::abs(box.color.r-0.39f)<1.0e-5f&&std::abs(box.color.g-0.22f)<1.0e-5f&&
