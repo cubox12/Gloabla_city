@@ -541,6 +541,8 @@ bool GlesRenderer::initialize(){
     glGenBuffers(1,&dynamic_vertex_buffer_);
     glGenBuffers(1,&hud_vertex_buffer_);
     glGenBuffers(1,&control_vertex_buffer_);
+    gpu_chunks_.reserve(25U);
+    dynamic_boxes_.reserve(400U);
 
     if(shadow_program_&&shadow_mvp_location_>=0&&light_mvp_location_>=0&&
        shadow_map_location_>=0&&shadows_enabled_location_>=0){
@@ -643,7 +645,7 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
             add_vertex(x,y,color);add_vertex(x+w,y+h,color);add_vertex(x,y+h,color);
         };
         const float panel_width=std::min(static_cast<float>(width_-24),520.0f);
-        const float panel_height=162.0f;
+        const float panel_height=188.0f;
         const float scale=std::max(1.15f,std::min(2.5f,
             std::min(static_cast<float>(width_)/500.0f,static_cast<float>(height_)/260.0f)));
         rect(12,12,panel_width,panel_height,{0.025f,0.055f,0.075f,0.90f});
@@ -680,7 +682,8 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
             draw_text("PRIMER REPARTO LISTO",27,78,white);
         }
         draw_text(world.story_caption(),27,105,muted);
-        draw_text("JOYSTICK IZQ  CAMARA DER",27,132,muted);
+        draw_text(world.mission_instruction(),27,132,white);
+        draw_text("JOYSTICK IZQ  CAMARA DER",27,159,muted);
         hud_cached_width_=width_;hud_cached_height_=height_;
         hud_cached_distance_=distance;hud_cached_complete_=complete;hud_cached_stage_=stage;
         hud_cached_story_beat_=static_cast<int>(world.story_beat());
@@ -808,6 +811,18 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
     const Mat4 vp=multiply(perspective(.92f,static_cast<float>(width_)/static_cast<float>(height_),.1f,360.0f),view);
     const auto planes=extract_planes(vp);
     const auto&chunks=world.active_chunks();
+    // Chunk streaming evicts CPU sectors; mirror that eviction in the GPU cache so
+    // long drives through the 4096x4096 world cannot accumulate stale VBOs.
+    for(auto it=gpu_chunks_.begin();it!=gpu_chunks_.end();){
+        const bool resident=std::any_of(chunks.begin(),chunks.end(),[&](const WorldChunk&chunk){
+            return chunk.x==it->x&&chunk.z==it->z;
+        });
+        if(!resident){
+            if(it->high_buffer)glDeleteBuffers(1,&it->high_buffer);
+            if(it->low_buffer)glDeleteBuffers(1,&it->low_buffer);
+            it=gpu_chunks_.erase(it);
+        }else ++it;
+    }
     // Each sector keeps only the LOD currently selected by distance. This avoids
     // retaining two full VBO copies for all 25 resident chunks on mobile GPUs.
     auto keep_active_lod=[&](GpuChunk&gpu,bool high_lod){
@@ -830,8 +845,20 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
     if(dynamic_vertices_.capacity()<required)dynamic_vertices_.reserve(required);
     for(const Box&box:dynamic_boxes_)append_box(dynamic_vertices_,box);
     glBindBuffer(GL_ARRAY_BUFFER,dynamic_vertex_buffer_);
-    glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(dynamic_vertices_.size()*sizeof(float)),
-        dynamic_vertices_.data(),GL_STREAM_DRAW);
+    const std::size_t dynamic_bytes=dynamic_vertices_.size()*sizeof(float);
+    if(dynamic_bytes>0U){
+        // Orphan the previous frame's storage before streaming the new character/car
+        // batch. This avoids waiting on a VBO still consumed by the shadow/color passes.
+        if(dynamic_buffer_capacity_bytes_<dynamic_bytes){
+            std::size_t grown=std::max(dynamic_bytes,
+                dynamic_buffer_capacity_bytes_==0U?65536U:dynamic_buffer_capacity_bytes_*2U);
+            dynamic_buffer_capacity_bytes_=grown;
+        }
+        glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(dynamic_buffer_capacity_bytes_),
+            nullptr,GL_STREAM_DRAW);
+        glBufferSubData(GL_ARRAY_BUFFER,0,static_cast<GLsizeiptr>(dynamic_bytes),
+            dynamic_vertices_.data());
+    }
 
     const Vec3 light_direction=normalize({-0.42f,0.84f,0.34f});
     const Vec3 light_eye=target+light_direction*120.0f;
@@ -961,7 +988,7 @@ void GlesRenderer::shutdown(){
     lighting_location_=-1;camera_position_location_=-1;shadow_mvp_location_=-1;
     shadow_map_location_=-1;shadows_enabled_location_=-1;dynamic_boxes_.clear();
     dynamic_vertices_.clear();hud_vertices_.clear();
-    control_vertices_.clear();hud_vertex_count_=0;
+    control_vertices_.clear();dynamic_buffer_capacity_bytes_=0;hud_vertex_count_=0;
     hud_cached_width_=0;hud_cached_height_=0;hud_cached_distance_=-1;hud_cached_stage_=-1;
 }
 } // namespace global_engine::platform
