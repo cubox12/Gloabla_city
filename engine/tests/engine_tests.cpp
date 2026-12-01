@@ -100,8 +100,21 @@ int main(){
     CityWorld intro_world;
     for(int i=0;i<250;++i)intro_world.update(1.0f/60.0f,{0,0});
     assert(intro_world.story_beat()==1);
+    assert(intro_world.cinematic_active());
+    CityWorld cinematic_lock_world;
+    for(int i=0;i<480;++i)cinematic_lock_world.update(1.0f/60.0f,{0, -1.0f});
+    assert(cinematic_lock_world.cinematic_active());
+    assert(std::abs(cinematic_lock_world.player_position().x)<1.0e-5f);
+    assert(std::abs(cinematic_lock_world.player_position().z)<1.0e-5f);
+    for(int i=0;i<120;++i)cinematic_lock_world.update(1.0f/60.0f,{0,-1.0f});
+    assert(!cinematic_lock_world.cinematic_active());
+    assert(cinematic_lock_world.player_position().z< -0.5f);
     assert(world.ambient_npc_count()==8);
     assert(world.interior_count()>35);
+    assert(world.has_player_home());
+    assert(world.player_home().kind==InteriorKind::Home);
+    assert(world.cinematic_active());
+    assert(world.ambient_npc_memory(1,NpcFocus::Work)>0U);
     CityWorld routine_world;
     routine_world.update(1.0f/60.0f,{0,0});
     assert(routine_world.ambient_npc_activity(0)==NpcActivity::Commuting);
@@ -147,7 +160,12 @@ int main(){
     assert(weather_world.environment().weather==WeatherKind::Rain);
     assert(weather_world.environment().rain_intensity>0.45f);
     assert(weather_world.environment().wetness>0.40f);
+    assert(weather_world.environment().wind_speed_mps>3.0f);
+    assert(weather_world.environment().humidity>0.65f);
+    assert(weather_world.environment().visibility_m<1200.0f);
     assert(weather_world.ambient_npc_activity(1)==NpcActivity::Sheltering);
+    assert(weather_world.ambient_npc_focus(1)==NpcFocus::Weather);
+    assert(weather_world.ambient_npc_memory(1,NpcFocus::Weather)>0U);
     std::vector<Box> rainy_scene;
     weather_world.gather_dynamic_draw_boxes(rainy_scene);
     assert(rainy_scene.size()>=370);
@@ -185,6 +203,9 @@ int main(){
     assert(std::sqrt((npc_after.x-npc_start.x)*(npc_after.x-npc_start.x)+
         (npc_after.z-npc_start.z)*(npc_after.z-npc_start.z))>1.0f);
     assert(ai_world.ambient_npc_watching_player(0));
+    assert(ai_world.ambient_npc_focus(0)==NpcFocus::Player);
+    assert(ai_world.ambient_npc_player_affinity(0)>0.0f);
+    assert(ai_world.ambient_npc_memory(0,NpcFocus::Player)>0U);
     CityWorld traffic_world;
     assert(traffic_world.traffic_vehicle_count()==4);
     const Vec3 traffic_start=traffic_world.traffic_vehicle_position(0);
