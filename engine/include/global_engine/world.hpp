@@ -166,6 +166,12 @@ public:
         const std::size_t a=first%ambient_npcs_.size(),b=second%ambient_npcs_.size();
         return ambient_npcs_[a].relationships[b];
     }
+    bool player_in_vehicle() const noexcept { return player_vehicle_occupied_; }
+    float vehicle_speed_kph() const noexcept { return (player_vehicle_speed_<0.0f?-player_vehicle_speed_:player_vehicle_speed_)*3.6f; }
+    std::uint8_t wanted_level() const noexcept { return wanted_level_; }
+    bool police_active() const noexcept { return police_active_; }
+    float police_distance() const noexcept { return police_distance_; }
+    bool player_vehicle_stolen() const noexcept { return player_vehicle_stolen_; }
     std::size_t traffic_vehicle_count() const noexcept { return traffic_vehicles_.size(); }
     const Vec3& traffic_vehicle_position(std::size_t index) const noexcept {
         return traffic_vehicles_[index % traffic_vehicles_.size()].position;
@@ -175,6 +181,9 @@ public:
     }
     bool traffic_vehicle_braking(std::size_t index) const noexcept {
         return traffic_vehicles_[index % traffic_vehicles_.size()].braking;
+    }
+    bool traffic_vehicle_active(std::size_t index) const noexcept {
+        return traffic_vehicles_[index % traffic_vehicles_.size()].active;
     }
 private:
     struct AmbientNpc {
@@ -207,10 +216,12 @@ private:
         Color color{0.70f,0.18f,0.12f,1.0f};
         float cruise_speed{4.0f}, current_speed{0.0f}, pause_timer{0.0f};
         int direction{1};
-        bool along_z{true}, braking{false}, utility_van{false};
+        bool along_z{true}, braking{false}, utility_van{false},active{true};
     };
     void initialize_traffic_vehicles() noexcept;
     void update_traffic_vehicles(float delta_seconds) noexcept;
+    void update_player_vehicle(float delta_seconds,const InputState& input) noexcept;
+    void update_police(float delta_seconds) noexcept;
     WorldChunk generate_chunk(int chunk_x, int chunk_z) const;
     void sync_chunks();
     bool collides_with_building(const Vec3& candidate) const noexcept;
@@ -224,6 +235,16 @@ private:
     float player_animation_phase_{0.0f};
     Vec3 vehicle_position_{96.0f, 0.0f, -6.0f};
     Vec3 mission_target_{96.0f, 0.0f, -6.0f};
+    Vec3 player_vehicle_position_{96.0f,0.0f,-6.0f};
+    Color player_vehicle_color_{0.06f,0.25f,0.54f,1.0f};
+    float player_vehicle_heading_{0.0f},player_vehicle_speed_{0.0f},player_vehicle_health_{1.0f};
+    bool player_vehicle_exists_{false},player_vehicle_occupied_{false};
+    bool player_vehicle_stolen_{false},parked_mission_car_available_{true};
+    std::uint8_t wanted_level_{0};
+    float police_escape_timer_{0.0f},police_siren_phase_{0.0f},police_distance_{0.0f};
+    Vec3 police_position_{},police_forward_{1.0f,0.0f,0.0f};
+    float police_heading_{0.0f},police_speed_{0.0f};
+    bool police_active_{false};
     float mission_distance_{96.0f};
     MissionState mission_state_{MissionState::InProgress};
     MissionStage mission_stage_{MissionStage::FindVehicle};
@@ -238,7 +259,7 @@ private:
     float weather_timer_{0.0f};
     std::size_t weather_sequence_{0};
     std::array<AmbientNpc,8> ambient_npcs_{};
-    std::array<TrafficVehicle,4> traffic_vehicles_{};
+    std::array<TrafficVehicle,6> traffic_vehicles_{};
     Vec3 traffic_anchor_position_{};
     Vec3 npc_anchor_position_{};
     std::uint8_t story_beat_{0};
