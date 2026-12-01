@@ -866,6 +866,9 @@ void CityWorld::initialize_ambient_npcs() noexcept {
         npc.position=position;npc.route_start=start;npc.route_end=end;
         npc.speed=speed;npc.direction=direction;npc.pause_timer=pause;
         npc.animation_phase=static_cast<float>(index)*1.37f;
+        npc.activity=NpcActivity::Commuting;
+        npc.routine_pause=2.5f+static_cast<float>(index)*0.8f;
+        npc.sheltering=false;
         const Vec3 target=direction>0?end:start;
         const Vec3 delta=target-position;
         const float length=std::sqrt(delta.x*delta.x+delta.z*delta.z);
@@ -886,7 +889,48 @@ void CityWorld::initialize_ambient_npcs() noexcept {
     npc_anchor_position_=player_position_;
 }
 void CityWorld::update_ambient_npcs(float dt) noexcept {
-    for(AmbientNpc& npc:ambient_npcs_){
+    const float hour=environment_.time_of_day_hours;
+    for(std::size_t index=0;index<ambient_npcs_.size();++index){
+        AmbientNpc& npc=ambient_npcs_[index];
+        NpcActivity scheduled=NpcActivity::Resting;
+        switch(index){
+            case 0:
+                scheduled=((hour>=6.0f&&hour<9.0f)||(hour>=17.0f&&hour<20.0f))?
+                    NpcActivity::Commuting:(hour>=9.0f&&hour<17.0f?
+                    NpcActivity::Working:NpcActivity::Resting);
+                break;
+            case 1:
+                scheduled=(hour>=7.0f&&hour<18.0f)?NpcActivity::Working:
+                    ((hour>=5.0f&&hour<7.0f)||(hour>=18.0f&&hour<20.0f)?
+                    NpcActivity::Commuting:NpcActivity::Resting);
+                break;
+            case 2:
+                scheduled=((hour>=6.0f&&hour<14.0f)||(hour>=15.0f&&hour<19.0f))?
+                    NpcActivity::Working:(hour>=14.0f&&hour<15.0f?
+                    NpcActivity::Socializing:NpcActivity::Resting);
+                break;
+            case 3:
+                scheduled=(hour>=7.0f&&hour<9.0f)?NpcActivity::Commuting:
+                    ((hour>=9.0f&&hour<17.0f)?NpcActivity::Working:
+                    ((hour>=17.0f&&hour<21.0f)?NpcActivity::Socializing:NpcActivity::Resting));
+                break;
+            default:
+                scheduled=(hour>=7.0f&&hour<9.0f)?NpcActivity::Commuting:
+                    ((hour>=9.0f&&hour<15.0f)?NpcActivity::Working:
+                    ((hour>=15.0f&&hour<20.0f)?NpcActivity::Socializing:NpcActivity::Resting));
+                break;
+        }
+        const bool seek_shelter=environment_.rain_intensity>0.48f&&
+            (index==1U||index==3U||index==4U);
+        if(seek_shelter)scheduled=NpcActivity::Sheltering;
+        if(npc.activity!=scheduled){
+            npc.activity=scheduled;
+            npc.sheltering=seek_shelter;
+            npc.routine_pause=scheduled==NpcActivity::Working?3.0f:
+                (scheduled==NpcActivity::Socializing?2.0f:0.6f);
+            npc.pause_timer=npc.routine_pause;
+            npc.walking=false;
+        }
         npc.animation_phase+=dt*(npc.walking?7.2f:0.65f);
         const float dx=player_position_.x-npc.position.x;
         const float dz=player_position_.z-npc.position.z;
@@ -896,7 +940,6 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
             npc.walking=false;
             const float distance=std::sqrt(std::max(distance_squared,1.0e-5f));
             npc.facing={dx/distance,0.0f,dz/distance};
-            // At close range they make a small step away instead of walking through the player.
             if(distance<2.8f){
                 const float step=std::min(0.75f*dt,0.04f);
                 npc.position.x-=npc.facing.x*step;
@@ -906,6 +949,10 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
             continue;
         }
         npc.watching=false;
+        if(npc.activity==NpcActivity::Resting||npc.activity==NpcActivity::Sheltering){
+            npc.walking=false;
+            continue;
+        }
         if(npc.pause_timer>0.0f){
             npc.pause_timer=std::max(0.0f,npc.pause_timer-dt);
             npc.walking=false;
@@ -917,12 +964,12 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
         if(distance<0.32f){
             npc.position=target;
             npc.direction=-npc.direction;
-            npc.pause_timer=0.85f+static_cast<float>(&npc-&ambient_npcs_[0])*0.24f;
+            npc.pause_timer=(npc.activity==NpcActivity::Working?3.5f:
+                (npc.activity==NpcActivity::Socializing?2.4f:0.85f))+
+                static_cast<float>(index)*0.24f;
             npc.walking=false;
             continue;
         }
-        // Gentle pedestrian separation avoids two agents occupying the same
-        // sidewalk space without adding a costly crowd-neighbour grid.
         bool yielding_to_pedestrian=false;
         for(const AmbientNpc& other:ambient_npcs_){
             if(&other==&npc)continue;
@@ -940,7 +987,12 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
             break;
         }
         if(yielding_to_pedestrian)continue;
-        const float step=std::min(npc.speed*dt,distance);
+        float speed=npc.speed;
+        if(npc.activity==NpcActivity::Commuting)speed*=1.28f;
+        else if(npc.activity==NpcActivity::Working)speed*=0.58f;
+        else if(npc.activity==NpcActivity::Socializing)speed*=0.72f;
+        if(environment_.rain_intensity>0.25f)speed*=0.82f;
+        const float step=std::min(speed*dt,distance);
         npc.facing={tx/distance,0.0f,tz/distance};
         npc.position.x+=npc.facing.x*step;
         npc.position.z+=npc.facing.z*step;
@@ -1091,6 +1143,7 @@ bool CityWorld::collides_with_building(const Vec3&p)const noexcept{
 }
 void CityWorld::update(float delta,const InputState&input){
     const float dt=std::max(0.0f,std::min(delta,0.05f));npc_elapsed_+=dt;
+    update_environment(dt);
     float ix=clamp_input(input.move_x),iz=clamp_input(input.move_z);
     const float len=std::sqrt(ix*ix+iz*iz);if(len>1.0f){ix/=len;iz/=len;}
     const float md=kAcceleration*dt;
