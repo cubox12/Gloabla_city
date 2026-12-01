@@ -677,9 +677,21 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
         }else if(stage==1){
             draw_text("PAQUETE RECOGIDO",27,51,white);
             draw_text("VE A LA ENTREGA",27,78,white);
+        }else if(stage==2){
+            draw_text("ENTREGA REALIZADA",27,51,white);
+            draw_text("ESPERA LA RESPUESTA",27,78,white);
+        }else if(stage==3){
+            draw_text("ENCUENTRA A MARA",27,51,white);
+            draw_text(distance_line,27,78,white);
+        }else if(stage==4){
+            draw_text("RECUPERA LA CAJA NEGRA",27,51,white);
+            draw_text(distance_line,27,78,white);
+        }else if(stage==5){
+            draw_text("LLEGA AL REFUGIO",27,51,white);
+            draw_text(distance_line,27,78,white);
         }else{
-            draw_text("ENTREGA COMPLETADA",27,51,white);
-            draw_text("PRIMER REPARTO LISTO",27,78,white);
+            draw_text("CAPITULO 01 COMPLETADO",27,51,white);
+            draw_text("LA SIGUIENTE RUTA ESPERA",27,78,white);
         }
         draw_text(world.story_caption(),27,105,muted);
         draw_text(world.mission_instruction(),27,132,white);
