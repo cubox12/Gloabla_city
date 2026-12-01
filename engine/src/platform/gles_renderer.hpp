@@ -1,6 +1,7 @@
 #pragma once
 #include "global_engine/world.hpp"
 #include <GLES3/gl3.h>
+#include <cstddef>
 #include <vector>
 
 namespace global_engine::platform {
@@ -37,6 +38,7 @@ private:
     std::vector<GpuChunk> gpu_chunks_;
     std::vector<Box> dynamic_boxes_;
     std::vector<float> dynamic_vertices_;
+    std::size_t dynamic_buffer_capacity_bytes_{0};
     std::vector<float> hud_vertices_;
     std::vector<float> control_vertices_;
 };
