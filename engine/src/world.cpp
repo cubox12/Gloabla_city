@@ -313,7 +313,7 @@ void CityWorld::update_environment(float dt) noexcept {
             target_cloud=0.70f;target_fog=0.032f;target_wind=0.7f;target_humidity=0.99f;break;
         default:break;
     }
-    const float blend=std::min(1.0f,dt*0.24f);
+    const float blend=std::min(1.0f,dt*0.38f);
     environment_.cloud_cover+=(target_cloud-environment_.cloud_cover)*blend;
     environment_.rain_intensity+=(target_rain-environment_.rain_intensity)*blend;
     environment_.fog_density+=(target_fog-environment_.fog_density)*blend;
@@ -330,7 +330,7 @@ void CityWorld::update_environment(float dt) noexcept {
     environment_.temperature_c=std::max(12.0f,std::min(34.0f,
         18.5f+solar_heat-environment_.rain_intensity*3.8f-
         environment_.cloud_cover*1.4f));
-    const float wet_gain=environment_.rain_gust*0.27f*dt;
+    const float wet_gain=environment_.rain_gust*0.36f*dt;
     const float dry_loss=(1.0f-environment_.rain_intensity)*
         (0.006f+environment_.daylight*0.008f)*dt;
     environment_.wetness=std::max(0.0f,std::min(1.0f,
