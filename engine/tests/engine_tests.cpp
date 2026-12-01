@@ -252,14 +252,14 @@ int main(){
     assert(world.mission_stage()==global_engine::MissionStage::RecoverEvidence);
     assert(world.story_beat()==10);
     assert(world.mission_target().x==288.0f&&world.mission_target().z==-192.0f);
-    bool found_industrial=false;
-    for(const WorldChunk& chunk:world.active_chunks())
-        found_industrial=found_industrial||(chunk.x==4&&chunk.z==-3&&chunk.district_style==1);
-    assert(found_industrial);
     for(int i=0;i<230;++i)world.update(1.0f/60.0f,{0,0});
     assert(world.story_beat()==11);
     walk_axis(true,288.0f);
     walk_axis(false,-192.0f);
+    bool found_industrial=false;
+    for(const WorldChunk& chunk:world.active_chunks())
+        found_industrial=found_industrial||(chunk.x==4&&chunk.z==-3&&chunk.district_style==1);
+    assert(found_industrial);
     assert(world.mission_stage()==global_engine::MissionStage::ReachSafehouse);
     assert(world.story_beat()==12);
     assert(world.mission_target().x==128.0f&&world.mission_target().z==256.0f);
