@@ -68,6 +68,19 @@ int main(){
     assert(std::sqrt((npc_after.x-npc_start.x)*(npc_after.x-npc_start.x)+
         (npc_after.z-npc_start.z)*(npc_after.z-npc_start.z))>1.0f);
     assert(ai_world.ambient_npc_watching_player(0));
+    CityWorld traffic_world;
+    assert(traffic_world.traffic_vehicle_count()==3);
+    const Vec3 traffic_start=traffic_world.traffic_vehicle_position(0);
+    for(int i=0;i<120;++i)traffic_world.update(1.0f/60.0f,{0,0});
+    const Vec3 traffic_moved=traffic_world.traffic_vehicle_position(0);
+    assert(traffic_moved.z>traffic_start.z+2.0f);
+    bool traffic_yielded=false;
+    for(int i=0;i<720&&!traffic_yielded;++i){
+        traffic_world.update(1.0f/60.0f,{0,-1.0f});
+        for(std::size_t car=0;car<traffic_world.traffic_vehicle_count();++car)
+            traffic_yielded=traffic_yielded||traffic_world.traffic_vehicle_braking(car);
+    }
+    assert(traffic_yielded);
     std::size_t roof_parapets=0;
     for(const WorldChunk&chunk:world.active_chunks())for(const Box&box:chunk.high_detail_boxes){
         if(std::abs(box.color.r-0.40f)<1.0e-5f&&std::abs(box.color.g-0.43f)<1.0e-5f&&
@@ -151,7 +164,7 @@ int main(){
 
     std::vector<global_engine::Box> dynamic;
     world.gather_dynamic_draw_boxes(dynamic);
-    assert(dynamic.size()==233);
+    assert(dynamic.size()==299);
     std::size_t contact_shadows=0;
     for(const Box&part:dynamic){
         if(part.shape==GeometryShape::Ellipsoid&&part.center.y==0.045f&&
@@ -190,7 +203,7 @@ int main(){
     assert(world.mission_target().x==160.0f&&world.mission_target().z==-64.0f);
     std::vector<global_engine::Box> carrying;
     world.gather_dynamic_draw_boxes(carrying);
-    assert(carrying.size()==234);
+    assert(carrying.size()==300);
     for(int i=0;i<5000&&!world.mission_completed();++i){
         const auto&p=world.player_position();
         if(p.z>-64.0f+1.0f)world.update(1.0f/60.0f,{0.0f,-1.0f});
@@ -208,7 +221,7 @@ int main(){
 
     std::vector<global_engine::Box> all;
     world.gather_draw_boxes(all);
-    assert(all.size()==world.static_box_count()+233);
+    assert(all.size()==world.static_box_count()+299);
     std::cout<<"GLOBAL ENGINE CORE: PASS chunks="<<world.streaming_stats().active_chunks
         <<" buildings="<<world.building_count()<<" resident_boxes="<<world.static_box_count()
         <<" mission=delivered dynamic_boxes="<<dynamic.size()<<'\n';
