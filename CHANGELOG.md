@@ -37,3 +37,9 @@
 - Added Mara's custom outfit/hair, Tavo at the warehouse, a carried evidence case and a persistent shoulder radio.
 - Added skyline landmarks and deterministic non-building parcels: residential courtyards, industrial loading yards and market stalls.
 - Preserved the streamed 5 x 5 chunk window and added route tests across the new districts.
+
+## Market finale and non-repeating block layouts
+
+- Adds the fifth objective "Señal en el mercado", with a visible transmitter pickup and carried-radio state.
+- Replaces selected residential, industrial and market building lots with courtyards, freight yards and stalls.
+- Adds deterministic tests for the open lots, district landmarks and the five-objective route.
