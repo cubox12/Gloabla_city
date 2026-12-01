@@ -29,10 +29,13 @@ private:
     GLuint shadow_framebuffer_{0},shadow_depth_texture_{0};
     GLint mvp_location_{-1},view_location_{-1},light_mvp_location_{-1};
     GLint lighting_location_{-1},camera_position_location_{-1};
+    GLint sun_direction_location_{-1},sun_color_location_{-1},ambient_color_location_{-1};
+    GLint fog_color_location_{-1},sky_zenith_location_{-1},sky_horizon_location_{-1};
+    GLint environment_location_{-1},fog_density_location_{-1};
     GLint shadow_mvp_location_{-1},shadow_map_location_{-1},shadows_enabled_location_{-1};
     int width_{1},height_{1};
     int hud_cached_width_{0},hud_cached_height_{0},hud_cached_distance_{-1},hud_cached_stage_{-1};
-    int hud_cached_story_beat_{-1};
+    int hud_cached_story_beat_{-1},hud_cached_minute_{-1},hud_cached_weather_{-1};
     bool hud_cached_complete_{false};
     GLsizei hud_vertex_count_{0};
     std::vector<GpuChunk> gpu_chunks_;
