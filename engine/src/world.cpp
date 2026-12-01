@@ -16,7 +16,7 @@ constexpr float kAcceleration=22.0f;
 constexpr int kChunkRadius=2;
 constexpr int kChunksPerAxis=64;
 constexpr float kMissionCompleteRadius=4.25f;
-constexpr std::size_t kDynamicBoxCount=352;
+constexpr std::size_t kDynamicBoxCount=400;
 float clamp_input(float v) noexcept { return std::max(-1.0f,std::min(1.0f,v)); }
 bool overlap(float a0,float a1,float b0,float b1) noexcept { return a0<b1&&a1>b0; }
 std::uint32_t hash_cell(int x,int z,int salt) noexcept {
@@ -30,7 +30,7 @@ float unit_random(std::uint32_t h) noexcept { return static_cast<float>(h&0x00ff
 void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants,
                       const Vec3& forward,float phase,float intensity,bool detailed_face=false,
                       Color skin={0.72f,0.52f,0.39f,1.0f},
-                      Color hair={0.075f,0.065f,0.055f,1.0f}) {
+                      Color hair={0.075f,0.065f,0.055f,1.0f},int outfit_style=0) {
     const Color shoes{0.055f,0.062f,0.072f,1.0f};
     const float amount=std::max(0.0f,std::min(1.0f,intensity));
     const float forward_length=std::sqrt(forward.x*forward.x+forward.z*forward.z);
@@ -61,6 +61,12 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
         part.shape=GeometryShape::TaperedLimb;
         part.yaw=std::atan2(delta.x,delta.z);
         part.pitch=std::atan2(horizontal,delta.y);
+        out.push_back(part);
+    };
+    auto softbox=[&](const Vec3&center,const Vec3&half,const Color&color,float yaw){
+        Box part{center,half,color,false};
+        part.shape=GeometryShape::SoftBox;
+        part.yaw=yaw;
         out.push_back(part);
     };
 
@@ -120,6 +126,51 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
     segment(right_shoulder,right_elbow,0.092f,shirt);
     segment(right_elbow,right_wrist,0.073f,shirt);
     ellipsoid(right_wrist,{0.072f,0.085f,0.068f},skin);
+
+    // Small silhouette accessories distinguish people without adding texture atlases
+    // or a costly skeletal rig; each style has a deliberately tiny mesh budget.
+    const Color leather{0.18f,0.105f,0.055f,1};
+    const Color trim{0.72f,0.58f,0.32f,1};
+    switch(outfit_style%5){
+        case 0: { // courier / messenger bag
+            segment(p+right*(-0.19f)+Vec3{0,1.53f+bob,0},
+                    p+right*0.18f+f*0.10f+Vec3{0,1.02f+bob,0},0.026f,leather);
+            softbox(p+right*0.22f+f*0.035f+Vec3{0,1.02f+bob,0},
+                {0.13f,0.17f,0.095f},leather,body_yaw);
+            break;
+        }
+        case 1: { // cap and short brim
+            ellipsoid(p+Vec3{0,1.96f+bob,0},{0.151f,0.055f,0.137f},
+                {0.12f,0.15f,0.17f,1});
+            softbox(p+f*0.105f+Vec3{0,1.925f+bob,0},
+                {0.145f,0.025f,0.09f},{0.12f,0.15f,0.17f,1},body_yaw);
+            break;
+        }
+        case 2: { // compact backpack with two shoulder straps
+            softbox(p-f*0.19f+Vec3{0,1.25f+bob,0},
+                {0.18f,0.245f,0.105f},{0.16f,0.12f,0.095f,1},body_yaw);
+            segment(p+right*(-0.18f)-f*0.13f+Vec3{0,1.48f+bob,0},
+                    p+right*(-0.13f)-f*0.13f+Vec3{0,1.05f+bob,0},0.027f,leather);
+            segment(p+right*0.18f-f*0.13f+Vec3{0,1.48f+bob,0},
+                    p+right*0.13f-f*0.13f+Vec3{0,1.05f+bob,0},0.027f,leather);
+            break;
+        }
+        case 3: { // reflective work jacket with two chest pockets
+            softbox(p+f*0.169f+Vec3{0,1.40f+bob,0},
+                {0.215f,0.032f,0.018f},{0.86f,0.68f,0.19f,1},body_yaw);
+            for(float side:{-1.0f,1.0f})
+                softbox(p+f*0.17f+right*(side*0.115f)+Vec3{0,1.22f+bob,0},
+                    {0.067f,0.075f,0.018f},trim,body_yaw);
+            break;
+        }
+        default: { // watch and shirt patch
+            softbox(left_wrist+Vec3{0,0.018f,0},
+                {0.075f,0.025f,0.071f},{0.08f,0.10f,0.12f,1},body_yaw);
+            softbox(p+f*0.17f+right*(-0.15f)+Vec3{0,1.43f+bob,0},
+                {0.045f,0.065f,0.018f},{0.30f,0.35f,0.32f,1},body_yaw);
+            break;
+        }
+    }
 
     // Separate thighs and shins animate around the hip and knee, not as rigid blocks.
     const Vec3 left_hip=p+right*(-0.12f)+f*(swing*0.18f)+Vec3{0,0.94f+bob,0};
@@ -409,6 +460,28 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
                 {0.13f,0.27f,0.31f},{0.91f,0.82f,0.62f,1},false},false);
         }
     }
+    if(cx==2&&cz==-1){
+        // Mission landmark: a green-lit service shutter on the old district corner.
+        const Color frame{0.12f,0.16f,0.15f,1};
+        const Color shutter{0.16f,0.25f,0.21f,1};
+        const Color green_light{0.18f,0.74f,0.40f,1};
+        const float door_x=169.82f,door_z=-48.0f;
+        add({{door_x,1.12f,door_z},{0.055f,1.08f,1.02f},shutter,false},true);
+        add({{door_x-0.08f,1.12f,door_z-1.12f},{0.10f,1.16f,0.12f},frame,false},true);
+        add({{door_x-0.08f,1.12f,door_z+1.12f},{0.10f,1.16f,0.12f},frame,false},true);
+        add({{door_x-0.08f,2.27f,door_z},{0.10f,0.10f,1.23f},frame,false},true);
+        for(int slat=0;slat<6;++slat)
+            add({{door_x-0.13f,0.44f+static_cast<float>(slat)*0.25f,door_z},
+                {0.018f,0.018f,0.94f},{0.28f,0.36f,0.31f,1},false},true);
+        add({{door_x-0.42f,2.52f,door_z},{0.62f,0.10f,1.55f},
+            {0.10f,0.13f,0.12f,1},false},true);
+        add({{door_x-0.51f,2.72f,door_z},{0.045f,0.10f,0.64f},
+            green_light,false},true);
+        add({{door_x-0.30f,0.20f,door_z},{0.48f,0.12f,1.16f},
+            {0.33f,0.38f,0.32f,1},false},true);
+        add({{door_x-0.25f,2.91f,door_z-1.02f},{0.10f,0.16f,0.10f},
+            {0.92f,0.70f,0.34f,1},false},true);
+    }
     return chunk;
 }
 
@@ -539,12 +612,13 @@ void CityWorld::initialize_traffic_vehicles() noexcept {
     const float road_x=std::round(player_position_.x/32.0f)*32.0f;
     const float road_z=std::round(player_position_.z/32.0f)*32.0f;
     auto set_route=[&](std::size_t index,const Vec3&position,const Vec3&start,
-                       const Vec3&end,float speed,int direction,bool along_z,Color color){
+                       const Vec3&end,float speed,int direction,bool along_z,Color color,bool utility_van){
         TrafficVehicle& vehicle=traffic_vehicles_[index];
         vehicle.position=position;vehicle.route_start=start;vehicle.route_end=end;
         vehicle.cruise_speed=speed;vehicle.current_speed=speed*0.78f;
         vehicle.direction=direction;vehicle.along_z=along_z;
         vehicle.color=color;vehicle.pause_timer=0.0f;vehicle.braking=false;
+        vehicle.utility_van=utility_van;
         const Vec3 target=direction>0?end:start;
         const Vec3 delta=target-position;
         const float length=std::sqrt(delta.x*delta.x+delta.z*delta.z);
@@ -554,13 +628,16 @@ void CityWorld::initialize_traffic_vehicles() noexcept {
     // Three compact cars circulate on separate lanes, outside the player's starting point.
     set_route(0,{road_x-2.35f,0,road_z-36.0f},
         {road_x-2.35f,0,road_z-50.0f},{road_x-2.35f,0,road_z+50.0f},
-        4.25f,1,true,{0.68f,0.17f,0.12f,1});
+        4.25f,1,true,{0.68f,0.17f,0.12f,1},false);
     set_route(1,{road_x+2.35f,0,road_z+36.0f},
         {road_x+2.35f,0,road_z-50.0f},{road_x+2.35f,0,road_z+50.0f},
-        3.65f,-1,true,{0.13f,0.31f,0.48f,1});
+        3.65f,-1,true,{0.13f,0.31f,0.48f,1},false);
     set_route(2,{road_x+36.0f,0,road_z-2.35f},
         {road_x-50.0f,0,road_z-2.35f},{road_x+50.0f,0,road_z-2.35f},
-        3.95f,-1,false,{0.66f,0.52f,0.16f,1});
+        3.95f,-1,false,{0.66f,0.52f,0.16f,1},false);
+    set_route(3,{road_x-29.65f,0,road_z-34.0f},
+        {road_x-29.65f,0,road_z-50.0f},{road_x-29.65f,0,road_z+50.0f},
+        3.25f,1,true,{0.20f,0.39f,0.24f,1},true);
     traffic_anchor_position_=player_position_;
 }
 void CityWorld::update_traffic_vehicles(float dt) noexcept {
@@ -581,18 +658,19 @@ void CityWorld::update_traffic_vehicles(float dt) noexcept {
         if(distance>1.0e-4f)
             vehicle.forward={nx/distance,0.0f,nz/distance};
         bool should_brake=false;
-        const float px=player_position_.x-vehicle.position.x;
-        const float pz=player_position_.z-vehicle.position.z;
-        const float player_distance_squared=px*px+pz*pz;
-        const float player_ahead=px*vehicle.forward.x+pz*vehicle.forward.z;
-        if(player_distance_squared<12.0f*12.0f&&player_ahead>0.0f)
+        const Vec3 right{vehicle.forward.z,0.0f,-vehicle.forward.x};
+        const float stopping_distance=4.0f+vehicle.current_speed*1.65f;
+        auto hazard_in_lane=[&](const Vec3&hazard,float max_ahead,float half_lane){
+            const float dx=hazard.x-vehicle.position.x;
+            const float dz=hazard.z-vehicle.position.z;
+            const float ahead=dx*vehicle.forward.x+dz*vehicle.forward.z;
+            const float lateral=std::abs(dx*right.x+dz*right.z);
+            return ahead>0.45f&&ahead<max_ahead&&lateral<half_lane;
+        };
+        if(hazard_in_lane(player_position_,stopping_distance,2.5f))
             should_brake=true;
         for(const AmbientNpc& npc:ambient_npcs_){
-            const float dx=npc.position.x-vehicle.position.x;
-            const float dz=npc.position.z-vehicle.position.z;
-            const float distance_squared=dx*dx+dz*dz;
-            const float ahead=dx*vehicle.forward.x+dz*vehicle.forward.z;
-            if(distance_squared<5.0f*5.0f&&ahead>0.0f){
+            if(hazard_in_lane(npc.position,5.5f,1.35f)){
                 should_brake=true;
                 break;
             }
@@ -600,10 +678,7 @@ void CityWorld::update_traffic_vehicles(float dt) noexcept {
         for(std::size_t other=0;other<traffic_vehicles_.size();++other){
             if(other==i)continue;
             const TrafficVehicle& lead=traffic_vehicles_[other];
-            const float dx=lead.position.x-vehicle.position.x;
-            const float dz=lead.position.z-vehicle.position.z;
-            const float ahead=dx*vehicle.forward.x+dz*vehicle.forward.z;
-            if(dx*dx+dz*dz<7.0f*7.0f&&ahead>0.0f){
+            if(hazard_in_lane(lead.position,5.0f+vehicle.current_speed*1.55f,2.35f)){
                 should_brake=true;
                 break;
             }
@@ -626,13 +701,25 @@ void CityWorld::update_traffic_vehicles(float dt) noexcept {
 }
 const char* CityWorld::story_caption() const noexcept {
     switch(story_beat_){
-        case 1:return "RADIO: NO ABRAS EL PAQUETE.";
-        case 2:return "MARA: NO DEBIAN ENVIARTE AQUI.";
-        case 3:return "NICO: EL PAQUETE ESTA VACIO.";
-        case 4:return "MARA: MIRA DETRAS DE TI.";
-        case 5:return "RADIO: SENAL PERDIDA.";
-        default:return "NICO: ULTIMA ENTREGA DEL TURNO.";
+        case 1:return "CONTACTO: AUTO AZUL. RECOGE.";
+        case 2:return "RADIO: NO ABRAS EL PAQUETE.";
+        case 3:return "MARA: PUERTA VERDE. DEJALO.";
+        case 4:return "MARA: JUNTO A LA PERSIANA.";
+        case 5:return "NICO: SOBRE ENTREGADO. PAGUEN.";
+        case 6:return "MARA: ESE SOBRE NO ERA PARA MI.";
+        case 7:return "RADIO: NICO, SAL DE AHI.";
+        case 8:return "RADIO: SENAL PERDIDA.";
+        default:return "NICO: DEBO DOS MESES DE RENTA.";
     }
+}
+const char* CityWorld::mission_instruction() const noexcept {
+    if(mission_stage_==MissionStage::FindVehicle)
+        return "AUTO AZUL: RECOGE EL SOBRE.";
+    if(mission_stage_==MissionStage::Completed)
+        return "PAQUETE DEJADO. ESPERA A MARA.";
+    return mission_distance_<=9.0f?
+        "JUNTO A LA PERSIANA METALICA.":
+        "PUERTA VERDE: DEJA EL PAQUETE.";
 }
 
 bool CityWorld::collides_with_building(const Vec3&p)const noexcept{
@@ -676,27 +763,36 @@ void CityWorld::update(float delta,const InputState&input){
     }else{
         player_animation_phase_+=dt*1.25f;
     }
+    if(mission_stage_==MissionStage::FindVehicle&&story_beat_==0){
+        story_line_timer_+=dt;
+        if(story_line_timer_>=4.0f){
+            story_beat_=1;
+            story_line_timer_=0.0f;
+        }
+    }
     float mdx=player_position_.x-mission_target_.x;
     float mdz=player_position_.z-mission_target_.z;
     mission_distance_=std::sqrt(mdx*mdx+mdz*mdz);
     if(mission_stage_==MissionStage::FindVehicle&&mission_distance_<=kMissionCompleteRadius){
         mission_stage_=MissionStage::DeliverPackage;
-        story_beat_=1;story_line_timer_=0.0f;
-        mission_target_={160.0f,0.0f,-64.0f};
+        story_beat_=2;story_line_timer_=0.0f;
+        mission_target_={166.5f,0.0f,-48.0f};
         mdx=player_position_.x-mission_target_.x;
         mdz=player_position_.z-mission_target_.z;
         mission_distance_=std::sqrt(mdx*mdx+mdz*mdz);
     }
-    if(mission_stage_==MissionStage::DeliverPackage&&story_beat_==1&&mission_distance_<=24.0f)
-        story_beat_=2;
+    if(mission_stage_==MissionStage::DeliverPackage&&story_beat_==2&&mission_distance_<=24.0f)
+        story_beat_=3;
+    if(mission_stage_==MissionStage::DeliverPackage&&story_beat_==3&&mission_distance_<=9.0f)
+        story_beat_=4;
     if(mission_stage_==MissionStage::DeliverPackage&&mission_distance_<=kMissionCompleteRadius){
         mission_stage_=MissionStage::Completed;
         mission_state_=MissionState::Completed;
-        story_beat_=3;
+        story_beat_=5;
         story_line_timer_=0.0f;
     }
-    // The closing exchange is paced as subtitles instead of dumping every line at once.
-    if(story_beat_>=3&&story_beat_<5){
+    // Pace the closing radio exchange so each revelation has time to land.
+    if(story_beat_>=5&&story_beat_<8){
         story_line_timer_+=dt;
         if(story_line_timer_>=3.7f){
             ++story_beat_;
@@ -718,10 +814,22 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
     contact_shadow(player_position_,0.43f,0.34f,0.34f);
     append_humanoid(out,player_position_,{0.12f,0.35f,0.62f,1},{0.12f,0.15f,0.19f,1},
         player_facing_,player_animation_phase_,
-        std::min(1.0f,player_speed/kMoveSpeed),true);
+        std::min(1.0f,player_speed/kMoveSpeed),true,
+        {0.72f,0.52f,0.39f,1},{0.055f,0.045f,0.040f,1},0);
+    auto draw_parcel=[&](const Vec3&position,bool placed){
+        const Color cardboard{0.61f,0.39f,0.20f,1};
+        const Color tape{0.83f,0.69f,0.43f,1};
+        Box carton{position,{0.28f,0.22f,0.24f},cardboard,false};
+        carton.shape=GeometryShape::SoftBox;
+        out.push_back(carton);
+        out.push_back({{position.x,position.y+0.225f,position.z},
+            {0.045f,0.012f,0.245f},tape,false});
+        out.push_back({{position.x+0.286f,position.y+0.025f,position.z},
+            {0.009f,0.075f,0.11f},{0.88f,0.84f,0.73f,1},false});
+        (void)placed;
+    };
     if(mission_stage_==MissionStage::DeliverPackage)
-        out.push_back({{player_position_.x+0.30f,1.18f,player_position_.z-0.18f},
-            {0.28f,0.25f,0.25f},{0.68f,0.43f,0.20f,1},false});
+        draw_parcel(player_position_+Vec3{0.30f,1.18f,-0.18f},false);
     const std::array<Color,5> npc_skin{{
         {0.72f,0.52f,0.39f,1},{0.48f,0.32f,0.23f,1},{0.83f,0.65f,0.51f,1},
         {0.61f,0.42f,0.31f,1},{0.76f,0.57f,0.43f,1}}};
@@ -741,7 +849,8 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         contact_shadow(npc.position,0.42f,0.33f,0.27f);
         const float intensity=npc.watching?0.14f:(npc.walking?0.82f:0.05f);
         append_humanoid(out,npc.position,shirt,pants,npc.facing,
-            npc.animation_phase,intensity,true,npc_skin[i],npc_hair[i]);
+            npc.animation_phase,intensity,true,npc_skin[i],npc_hair[i],
+            static_cast<int>((i+1U)%5U));
     }
 
     // Traffic uses compact, axis-aligned mesh parts and one shared silhouette.
@@ -841,16 +950,22 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         out.push_back(hub);
     }
 
-    // The cyan beacon marks the first mission pickup; it turns green when reached.
-    const Color beacon=mission_state_==MissionState::Completed?
-        Color{0.18f,0.78f,0.34f,1}:Color{0.05f,0.82f,0.96f,1};
-    const float marker_x=mission_target_.x,marker_z=mission_target_.z+4.0f;
+    // A low ground marker points to the green service door; the package remains
+    // visible at the doorstep after delivery instead of disappearing from the scene.
+    const bool delivered=mission_stage_==MissionStage::Completed;
+    const Color beacon=delivered?Color{0.22f,0.74f,0.34f,1}:Color{0.10f,0.72f,0.54f,1};
     const float pulse=0.5f+0.5f*std::sin(npc_elapsed_*3.2f);
-    out.push_back({{marker_x,0.18f,marker_z},{2.8f+0.22f*pulse,0.12f,2.8f+0.22f*pulse},beacon,false});
-    out.push_back({{marker_x,3.05f+0.28f*pulse,marker_z},{0.16f,2.75f+0.30f*pulse,0.16f},beacon,false});
-    out.push_back({{marker_x,6.35f+0.35f*pulse,marker_z},{1.25f+0.10f*pulse,0.13f,0.13f},beacon,false});
-    out.push_back({{marker_x,6.35f+0.35f*pulse,marker_z},{0.13f,0.13f,1.25f+0.10f*pulse},beacon,false});
-    out.push_back({{marker_x,7.05f+0.55f*pulse,marker_z},{0.42f+0.10f*pulse,0.42f+0.10f*pulse,0.42f+0.10f*pulse},beacon,false});
+    const float door_x=mission_target_.x+2.55f;
+    const float door_z=mission_target_.z;
+    Box landing_pad{{door_x-0.18f,0.105f,door_z},{0.95f,0.025f,1.12f},
+        {0.11f,0.22f,0.16f,1},false};
+    landing_pad.shape=GeometryShape::SoftBox;
+    out.push_back(landing_pad);
+    Box locator{{door_x,2.56f+0.10f*pulse,door_z},{0.10f,0.13f,0.10f},beacon,false};
+    locator.shape=GeometryShape::Ellipsoid;
+    out.push_back(locator);
+    if(delivered)
+        draw_parcel({door_x-0.32f,0.48f,door_z},true);
 }
 void CityWorld::gather_dynamic_draw_boxes(std::vector<Box>&out)const{
     out.clear();
