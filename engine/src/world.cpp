@@ -602,7 +602,7 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
             Box planter_b{{x+3.5f,0.22f,z+3.5f},{1.15f,0.20f,1.05f},{0.39f,0.26f,0.16f,1},false};
             planter_b.shape=GeometryShape::SoftBox;add(planter_b,true);
             for(int tree=0;tree<3;++tree){
-                const float tx=x+(tree-1)*3.15f;
+                const float tx=x+static_cast<float>(tree-1)*3.15f;
                 const float tz=z+(tree==1?3.8f:-3.8f);
                 Box trunk{{tx,1.05f,tz},{0.12f,1.05f,0.12f},bark,false};
                 trunk.shape=GeometryShape::Cylinder;add(trunk,true);
@@ -630,7 +630,7 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
                 add({{sx,0.118f,z},{0.035f,0.018f,5.3f},{0.78f,0.76f,0.65f,1},false},true);
             }
             for(int parked=0;parked<3;++parked){
-                const float px=x+(parked-1)*3.55f;
+                const float px=x+static_cast<float>(parked-1)*3.55f;
                 const Color car_color=parked==0?Color{0.55f,0.16f,0.13f,1}:
                     (parked==1?Color{0.64f,0.65f,0.61f,1}:Color{0.13f,0.28f,0.39f,1});
                 Box parked_body{{px,0.62f,z-1.1f},{1.02f,0.42f,1.82f},car_color,false};
