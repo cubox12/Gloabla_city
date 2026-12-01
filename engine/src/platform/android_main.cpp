@@ -80,7 +80,7 @@ struct AudioFeedback {
     }
     void play(int effect,int weather=0){
         if(!queue||!play_interface||busy.exchange(true))return;
-        const int frames=effect==6?110250:(effect==5?66150:
+        const int frames=effect==6?110250:(effect==5||effect==7?66150:
             (effect==4?88200:(effect==2?5292:(effect==1?22050:(effect==0?13230:3528)))));
         samples.resize(static_cast<std::size_t>(frames)*2U);
         constexpr float two_pi=6.28318530718f;
@@ -139,6 +139,12 @@ struct AudioFeedback {
                 const float siren=std::sin(two_pi*(430.0f+95.0f*std::sin(t*1.6f))*t);
                 envelope=std::min(1.0f,t/0.35f)*std::max(0.0f,1.0f-progress*0.28f);
                 wave=0.62f*std::sin(phase)+0.12f*siren;
+            }else if(effect==7){
+                // Short two-tone patrol siren, generated locally without audio assets.
+                const float siren_frequency=610.0f+260.0f*(0.5f+0.5f*std::sin(t*two_pi*0.72f));
+                phase+=two_pi*siren_frequency/44100.0f;
+                envelope=0.78f*(0.86f+0.14f*std::sin(t*two_pi*2.2f));
+                wave=std::sin(phase)+0.16f*std::sin(phase*2.0f);
             }else{
                 // Light UI tick.
                 frequency=1120.0f-370.0f*progress;
@@ -146,7 +152,7 @@ struct AudioFeedback {
                 phase+=two_pi*frequency/44100.0f;
                 wave=std::sin(phase)+0.12f*std::sin(phase*2.0f);
             }
-            const float gain=effect==5?0.22f:(effect==6?0.08f:
+            const float gain=effect==5?0.22f:(effect==7?0.10f:(effect==6?0.08f:
                 (effect==4?0.055f:(effect==2?0.12f:(effect==1?0.16f:0.15f))));
             const SLint16 sample=static_cast<SLint16>(std::max(-1.0f,std::min(1.0f,wave*envelope*gain))*32767.0f);
             samples[static_cast<std::size_t>(i)*2U]=sample;
@@ -173,7 +179,7 @@ struct State {
     EGLContext context{EGL_NO_CONTEXT}; int width{1},height{1};
     bool ready{false};
     bool cinematic_camera_active{false};
-    float step_elapsed{0.0f},ambience_elapsed{0.0f},last_thunder{0.0f};
+    float step_elapsed{0.0f},ambience_elapsed{0.0f},last_thunder{0.0f},police_audio_elapsed{0.0f};
     std::uint32_t last_voice_event{0};
     int joystick_pointer{-1};
     std::unordered_map<int,Touch> touches;
@@ -386,7 +392,9 @@ extern "C" void android_main(android_app* app) {
             const MissionStage previous_stage=s.world.mission_stage();
             const WorldMovement movement=camera_relative_movement(
                 s.input.move_x,s.input.move_z,s.camera.yaw);
-            const InputState world_input{movement.move_x,movement.move_z};
+            const InputState world_input=s.world.player_in_vehicle()?
+                InputState{s.input.move_x,s.input.move_z}:
+                InputState{movement.move_x,movement.move_z};
             s.world.update(dt,world_input);
             const std::uint32_t voice_event=s.world.voice_event_id();
             if(voice_event!=s.last_voice_event){
@@ -428,6 +436,10 @@ extern "C" void android_main(android_app* app) {
                 s.audio.play(4,static_cast<int>(climate.weather));
                 s.ambience_elapsed=0.0f;
             }
+            if(s.world.police_active()&&s.world.police_distance()<90.0f){
+                s.police_audio_elapsed+=dt;
+                if(s.police_audio_elapsed>=2.8f){s.audio.play(7);s.police_audio_elapsed=0.0f;}
+            }else s.police_audio_elapsed=0.0f;
             const MissionStage current_stage=s.world.mission_stage();
             if(previous_stage!=current_stage){
                 if(current_stage==MissionStage::DeliverPackage)s.audio.play(0);
