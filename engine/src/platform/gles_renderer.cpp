@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cctype>
 #include <iterator>
 #include <string>
 #include <utility>
@@ -14,7 +15,6 @@ namespace global_engine::platform {
 namespace {
 struct Mat4{std::array<float,16>v{};};
 struct Plane{float x,y,z,w;};
-constexpr GLsizei kShadowMapSize=1536;
 Mat4 identity(){Mat4 m;m.v[0]=m.v[5]=m.v[10]=m.v[15]=1;return m;}
 Mat4 multiply(const Mat4&a,const Mat4&b){Mat4 o;for(int c=0;c<4;++c)for(int r=0;r<4;++r){float s=0;for(int k=0;k<4;++k)s+=a.v[k*4+r]*b.v[c*4+k];o.v[c*4+r]=s;}return o;}
 Mat4 perspective(float fov,float aspect,float n,float f){Mat4 m;float t=1/std::tan(fov*.5f);m.v[0]=t/aspect;m.v[5]=t;m.v[10]=(f+n)/(n-f);m.v[11]=-1;m.v[14]=(2*f*n)/(n-f);return m;}
@@ -384,6 +384,28 @@ constexpr std::uint8_t kFont[36][7]={
 } // namespace
 
 bool GlesRenderer::initialize(){
+    const char* renderer_raw=reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+    std::string renderer_name=renderer_raw?renderer_raw:"unknown mobile GPU";
+    std::transform(renderer_name.begin(),renderer_name.end(),renderer_name.begin(),
+        [](unsigned char c){return static_cast<char>(std::tolower(c));});
+    GLint max_texture_size=0;glGetIntegerv(GL_MAX_TEXTURE_SIZE,&max_texture_size);
+    const bool low_end=renderer_name.find("adreno (tm) 5")!=std::string::npos||
+        renderer_name.find("adreno (tm) 6")!=std::string::npos||
+        renderer_name.find("mali")!=std::string::npos||
+        renderer_name.find("powervr")!=std::string::npos||max_texture_size<=4096;
+    if(low_end){
+        shadow_map_size_=768;render_distance_=158.0f;shadow_distance_=100.0f;
+        high_detail_distance_=68.0f;local_light_limit_=4U;
+    }else if(max_texture_size<=8192){
+        shadow_map_size_=1024;render_distance_=180.0f;shadow_distance_=124.0f;
+        high_detail_distance_=84.0f;local_light_limit_=6U;
+    }else{
+        shadow_map_size_=1536;render_distance_=205.0f;shadow_distance_=145.0f;
+        high_detail_distance_=105.0f;local_light_limit_=8U;
+    }
+    __android_log_print(ANDROID_LOG_INFO,"GlobalEngine",
+        "GPU profile: %s | shadow=%d | render=%.0fm | lights=%zu",
+        renderer_name.c_str(),shadow_map_size_,render_distance_,local_light_limit_);
     static constexpr char vs[]=
         "#version 300 es\n"
         "layout(location=0) in vec3 aPosition;layout(location=1) in vec3 aNormal;layout(location=2) in vec4 aColor;"
@@ -500,7 +522,8 @@ bool GlesRenderer::initialize(){
     dynamic_boxes_.reserve(256);
     // Dynamic humanoids contain mostly tapered 720-vertex parts; reserve to that
     // realistic upper bound rather than the old 960-vertex-per-box worst case.
-    dynamic_vertices_.reserve(256U*576U*10U);
+    // Keep spare dynamic vertex memory small; the batch grows only when needed.
+    dynamic_vertices_.reserve(128U*576U*10U);
     hud_vertices_.reserve(36000U);
     control_vertices_.reserve(16000U);
     GLuint v=compile(GL_VERTEX_SHADER,vs);
@@ -597,7 +620,7 @@ bool GlesRenderer::initialize(){
        light_mvp_location_>=0&&shadow_map_location_>=0&&shadows_enabled_location_>=0){
         glGenTextures(1,&shadow_depth_texture_);
         glBindTexture(GL_TEXTURE_2D,shadow_depth_texture_);
-        glTexImage2D(GL_TEXTURE_2D,0,GL_DEPTH_COMPONENT24,kShadowMapSize,kShadowMapSize,0,
+        glTexImage2D(GL_TEXTURE_2D,0,GL_DEPTH_COMPONENT24,shadow_map_size_,shadow_map_size_,0,
             GL_DEPTH_COMPONENT,GL_UNSIGNED_INT,nullptr);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
@@ -620,7 +643,7 @@ bool GlesRenderer::initialize(){
             shadow_depth_texture_=0;
         }else{
             __android_log_print(ANDROID_LOG_INFO,"GlobalEngine",
-                "Directional shadow map ready: %dx%d",kShadowMapSize,kShadowMapSize);
+                "Directional shadow map ready: %dx%d",shadow_map_size_,shadow_map_size_);
         }
         glBindFramebuffer(GL_FRAMEBUFFER,0);
     }else{
@@ -688,7 +711,8 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
        hud_cached_distance_!=distance||hud_cached_complete_!=complete||hud_cached_stage_!=stage||
        hud_cached_story_beat_!=static_cast<int>(world.story_beat())||
        hud_cached_minute_!=time_minute||hud_cached_weather_!=weather||
-       hud_cached_cinematic_phase_!=cinematic_phase){
+       hud_cached_cinematic_phase_!=cinematic_phase||
+       hud_cached_dialogue_event_!=static_cast<int>(world.voice_event_id())){
         hud_vertices_.clear();
         hud_vertices_.reserve(36000);
         auto add_vertex=[&](float px,float py,const Color&color){
@@ -701,7 +725,7 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
             add_vertex(x,y,color);add_vertex(x+w,y+h,color);add_vertex(x,y+h,color);
         };
         const float panel_width=std::min(static_cast<float>(width_-24),520.0f);
-        const float panel_height=216.0f;
+        const float panel_height=246.0f;
         const float scale=std::max(1.15f,std::min(2.5f,
             std::min(static_cast<float>(width_)/500.0f,static_cast<float>(height_)/260.0f)));
         if(world.cinematic_active()){
@@ -767,11 +791,13 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
         std::snprintf(environment_line,sizeof(environment_line),"HORA %02d %02d %s %02d C",
             hour_value,minute_value,world.weather_name(),temperature);
         draw_text(environment_line,27,188,muted);
+        if(world.dialogue_active())draw_text(world.dialogue_caption(),27,214,white);
         hud_cached_width_=width_;hud_cached_height_=height_;
         hud_cached_distance_=distance;hud_cached_complete_=complete;hud_cached_stage_=stage;
         hud_cached_story_beat_=static_cast<int>(world.story_beat());
         hud_cached_minute_=time_minute;hud_cached_weather_=weather;
         hud_cached_cinematic_phase_=cinematic_phase;
+        hud_cached_dialogue_event_=static_cast<int>(world.voice_event_id());
         hud_vertex_count_=static_cast<GLsizei>(hud_vertices_.size()/10U);
         glBindBuffer(GL_ARRAY_BUFFER,hud_vertex_buffer_);
         glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(hud_vertices_.size()*sizeof(float)),
@@ -993,7 +1019,7 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
     // with the color pass; only nearby sectors contribute to the 1536px shadow map.
     if(shadows_active){
         glBindFramebuffer(GL_FRAMEBUFFER,shadow_framebuffer_);
-        glViewport(0,0,kShadowMapSize,kShadowMapSize);
+        glViewport(0,0,shadow_map_size_,shadow_map_size_);
         glEnable(GL_DEPTH_TEST);
         glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);
@@ -1016,7 +1042,7 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
         for(const WorldChunk&chunk:chunks){
             const float dx=chunk.center_x-player.x,dz=chunk.center_z-player.z;
             const float distance_sq=dx*dx+dz*dz;
-            if(distance_sq>145.0f*145.0f)continue;
+            if(distance_sq>shadow_distance_*shadow_distance_)continue;
             auto it=std::find_if(gpu_chunks_.begin(),gpu_chunks_.end(),
                 [&](const GpuChunk&g){return g.x==chunk.x&&g.z==chunk.z;});
             if(it==gpu_chunks_.end()){
@@ -1024,7 +1050,7 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
                 it=std::prev(gpu_chunks_.end());
                 it->x=chunk.x;it->z=chunk.z;
             }
-            const bool high_lod=distance_sq<105.0f*105.0f;
+            const bool high_lod=distance_sq<high_detail_distance_*high_detail_distance_;
             keep_active_lod(*it,high_lod);
             GLuint&buffer=high_lod?it->high_buffer:it->low_buffer;
             GLsizei&count=high_lod?it->high_count:it->low_count;
@@ -1084,7 +1110,7 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
             const float distance_squared=dx*dx+dz*dz;
             if(distance_squared>94.0f*94.0f)return;
             std::size_t farthest=0;
-            for(std::size_t i=1;i<nearest.size();++i)
+            for(std::size_t i=1;i<local_light_limit_;++i)
                 if(nearest[i].distance_squared>nearest[farthest].distance_squared)farthest=i;
             if(distance_squared<nearest[farthest].distance_squared)
                 nearest[farthest]={distance_squared,position,strength};
@@ -1117,7 +1143,7 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
             }
         }
         std::array<float,32> local_light_data{};
-        for(std::size_t i=0;i<nearest.size();++i){
+        for(std::size_t i=0;i<local_light_limit_;++i){
             if(nearest[i].distance_squared>=1.0e11f)continue;
             local_light_data[i*4U]=nearest[i].position.x;
             local_light_data[i*4U+1U]=nearest[i].position.y;
@@ -1138,7 +1164,7 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
     for(const WorldChunk&chunk:chunks){
         const float dx=chunk.center_x-player.x,dz=chunk.center_z-player.z;
         const float distance_sq=dx*dx+dz*dz;
-        if(distance_sq>205.0f*205.0f||
+        if(distance_sq>render_distance_*render_distance_||
            !sphere_visible(planes,chunk.center_x,8.0f,chunk.center_z,chunk.bounds_radius))continue;
         auto it=std::find_if(gpu_chunks_.begin(),gpu_chunks_.end(),
             [&](const GpuChunk&g){return g.x==chunk.x&&g.z==chunk.z;});
@@ -1147,7 +1173,7 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
             it=std::prev(gpu_chunks_.end());
             it->x=chunk.x;it->z=chunk.z;
         }
-        const bool high_lod=distance_sq<105.0f*105.0f;
+        const bool high_lod=distance_sq<high_detail_distance_*high_detail_distance_;
         keep_active_lod(*it,high_lod);
         GLuint&buffer=high_lod?it->high_buffer:it->low_buffer;
         GLsizei&count=high_lod?it->high_count:it->low_count;
@@ -1182,7 +1208,7 @@ void GlesRenderer::shutdown(){
     lighting_location_=-1;camera_position_location_=-1;
     sun_direction_location_=-1;sun_color_location_=-1;ambient_color_location_=-1;
     fog_color_location_=-1;sky_zenith_location_=-1;sky_horizon_location_=-1;
-    environment_location_=-1;atmosphere_location_=-1;fog_density_location_=-1;local_lights_location_=-1;shadow_mvp_location_=-1;hud_cached_cinematic_phase_=-1;
+    environment_location_=-1;atmosphere_location_=-1;fog_density_location_=-1;local_lights_location_=-1;shadow_mvp_location_=-1;hud_cached_cinematic_phase_=-1;hud_cached_dialogue_event_=-1;
     shadow_atmosphere_location_=-1;shadow_map_location_=-1;shadows_enabled_location_=-1;dynamic_boxes_.clear();
     dynamic_vertices_.clear();hud_vertices_.clear();
     control_vertices_.clear();dynamic_buffer_capacity_bytes_=0;hud_vertex_count_=0;
