@@ -1724,6 +1724,10 @@ void CityWorld::update(float delta,const InputState&input){
     if(anchor_dx*anchor_dx+anchor_dz*anchor_dz>70.0f*70.0f)
         initialize_ambient_npcs();
     update_ambient_npcs(dt);
+    if(dialogue_phase_!=0U&&(player_inside_interior()||player_action_active())){
+        dialogue_phase_=0U;dialogue_timer_=0.0f;
+        ++voice_event_id_; // End a street conversation when an indoor action begins.
+    }
     if(dialogue_cooldown_>0.0f)dialogue_cooldown_=std::max(0.0f,dialogue_cooldown_-dt);
     if(dialogue_phase_!=0U){
         dialogue_timer_-=dt;
