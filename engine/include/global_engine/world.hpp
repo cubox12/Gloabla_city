@@ -75,7 +75,7 @@ struct StreamingStats {
     std::size_t resident_boxes{0};
     std::uint64_t generated_chunks{0};
     std::uint64_t evicted_chunks{0};
-    int world_chunks_per_axis{64};
+    int world_chunks_per_axis{96};
     int active_radius{2};
 };
 
