@@ -275,7 +275,8 @@ const char* CityWorld::weather_name() const noexcept {
 }
 
 void CityWorld::update_environment(float dt) noexcept {
-    constexpr float hours_per_second=0.06f;
+    // One complete in-game day lasts 45 real minutes.
+    constexpr float hours_per_second=24.0f/2700.0f;
     constexpr float pi=3.14159265358979323846f;
     environment_.time_of_day_hours=std::fmod(environment_.time_of_day_hours+
         dt*hours_per_second,24.0f);
@@ -291,7 +292,7 @@ void CityWorld::update_environment(float dt) noexcept {
 
     // Weather fronts have different dwell times; all changes are blended rather
     // than switching rain/fog abruptly. The fixed sequence makes tests repeatable.
-    static constexpr float weather_durations[5]={65.0f,45.0f,65.0f,25.0f,35.0f};
+    static constexpr float weather_durations[5]={240.0f,180.0f,240.0f,120.0f,180.0f};
     weather_timer_+=dt;
     if(weather_timer_>=weather_durations[weather_sequence_%5U]){
         weather_timer_=0.0f;
@@ -398,17 +399,37 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
     // They are part of the low-detail mesh too, so road readability survives LOD changes.
     const Color crosswalk_paint{0.88f,0.90f,0.88f,1};
     for(int ix=0;ix<2;++ix)for(int iz=0;iz<2;++iz){
-        const float intersection_x=ox+16.0f+static_cast<float>(ix)*32.0f;
-        const float intersection_z=oz+16.0f+static_cast<float>(iz)*32.0f;
+        const float intersection_x=ox+static_cast<float>(ix)*32.0f;
+        const float intersection_z=oz+static_cast<float>(iz)*32.0f;
         for(float side:{-1.0f,1.0f}){
             for(int stripe=0;stripe<5;++stripe){
                 const float offset=(static_cast<float>(stripe)-2.0f)*0.72f;
-                add({{intersection_x+side*5.2f+offset,0.082f,intersection_z},
+                add({{intersection_x+offset,0.082f,intersection_z+side*5.2f},
                     {0.27f,0.025f,3.25f},crosswalk_paint,false},true);
-                add({{intersection_x,0.082f,intersection_z+side*5.2f+offset},
+                add({{intersection_x+side*5.2f,0.082f,intersection_z+offset},
                     {3.25f,0.025f,0.27f},crosswalk_paint,false},true);
             }
         }
+    }
+
+    // Hash-placed road hardware and patch repairs add deterministic local variation.
+    for(int lane=0;lane<2;++lane){
+        const float road_x=ox+static_cast<float>(lane)*32.0f;
+        const float road_z=oz+static_cast<float>(lane)*32.0f;
+        const float along_z=oz+32.0f+unit_random(hash_cell(cx,cz,0x711+lane*7))*38.0f-19.0f;
+        const float along_x=ox+32.0f+unit_random(hash_cell(cx,cz,0x733+lane*11))*38.0f-19.0f;
+        Box cover_x{{road_x+((lane&1)?1.55f:-1.55f),0.082f,along_z},
+            {0.22f,0.018f,0.22f},{0.22f,0.25f,0.27f,1.0f},false};
+        cover_x.shape=GeometryShape::Cylinder;add(cover_x,true);
+        Box cover_z{{along_x,0.082f,road_z+((lane&1)?1.55f:-1.55f)},
+            {0.22f,0.018f,0.22f},{0.22f,0.25f,0.27f,1.0f},false};
+        cover_z.shape=GeometryShape::Cylinder;add(cover_z,true);
+        Box repair_x{{road_x-1.8f,0.060f,along_z+3.4f},
+            {0.46f,0.012f,0.28f},{0.135f,0.15f,0.16f,1.0f},false};
+        repair_x.shape=GeometryShape::SoftBox;add(repair_x,true);
+        Box repair_z{{along_x+3.4f,0.060f,road_z-1.8f},
+            {0.28f,0.012f,0.46f},{0.135f,0.15f,0.16f,1.0f},false};
+        repair_z.shape=GeometryShape::SoftBox;add(repair_z,true);
     }
 
     const Color facades[6][5]={
@@ -958,6 +979,8 @@ void CityWorld::reset(){
     player_home_={};has_player_home_=false;
     ambient_npcs_={};
     story_beat_=0;story_line_timer_=0.0f;package_delivered_=false;
+    voice_event_id_=0;dialogue_line_id_=0;dialogue_phase_=0;dialogue_npc_index_=0;
+    voice_speaker_id_=0;dialogue_timer_=0.0f;dialogue_cooldown_=0.0f;
     environment_={};
     environment_.time_of_day_hours=8.0f;
     environment_.weather=WeatherKind::Clear;
@@ -1043,6 +1066,13 @@ void CityWorld::initialize_ambient_npcs() noexcept {
         npc.position=position;npc.route_start=start;npc.route_end=end;
         npc.speed=speed;npc.direction=direction;npc.pause_timer=pause;
         npc.animation_phase=static_cast<float>(index)*1.37f;
+        static constexpr float curiosity[8]={0.82f,0.45f,0.66f,0.31f,0.92f,0.56f,0.74f,0.38f};
+        static constexpr float sociability[8]={0.42f,0.65f,0.80f,0.52f,0.78f,0.92f,0.35f,0.58f};
+        static constexpr float patience[8]={0.65f,0.74f,0.38f,0.82f,0.46f,0.58f,0.77f,0.52f};
+        static constexpr float caution[8]={0.33f,0.72f,0.48f,0.86f,0.25f,0.39f,0.67f,0.54f};
+        npc.curiosity=curiosity[index];npc.sociability=sociability[index];
+        npc.patience=patience[index];npc.caution=caution[index];
+        npc.greeted_player=false;
         npc.activity=NpcActivity::Commuting;
         npc.routine_pause=2.5f+static_cast<float>(index)*0.8f;
         npc.sheltering=false;npc.inside_building=false;npc.exiting_building=false;
@@ -1247,16 +1277,18 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
                 begin_trip(npc,*destination);
             npc.routine_initialized=true;
         }
-        npc.animation_phase+=dt*(npc.walking?7.2f:0.65f);
+        npc.animation_phase+=dt*(npc.walking?7.2f:(0.42f+npc.curiosity*0.55f));
         const float dx=player_position_.x-npc.position.x;
         const float dz=player_position_.z-npc.position.z;
         const float distance_squared=dx*dx+dz*dz;
+        const float player_notice_radius=5.6f+npc.curiosity*2.8f;
 
         // Lightweight perception and memory: pedestrians notice the player,
         // their current destination, nearby traffic, weather and other residents.
         NpcFocus next_focus=NpcFocus::None;
         std::size_t peer_index=ambient_npcs_.size();
-        float peer_distance_squared=4.6f*4.6f;
+        const float social_radius=3.1f+npc.sociability*3.0f;
+        float peer_distance_squared=social_radius*social_radius;
         if(!npc.inside_building&&scheduled==NpcActivity::Socializing){
             for(std::size_t other=0;other<ambient_npcs_.size();++other){
                 if(other==index)continue;
@@ -1286,7 +1318,7 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
             }
         }
         if(seek_shelter)next_focus=NpcFocus::Weather;
-        else if(!npc.inside_building&&distance_squared<8.0f*8.0f)
+        else if(!npc.inside_building&&distance_squared<player_notice_radius*player_notice_radius)
             next_focus=NpcFocus::Player;
         else if(peer_index<ambient_npcs_.size())next_focus=NpcFocus::Peer;
         else if(mission_object_near)next_focus=NpcFocus::MissionObject;
@@ -1308,23 +1340,25 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
                npc.memory_observations[slot]<65535U)++npc.memory_observations[slot];
         }
         if(!npc.inside_building&&distance_squared<8.0f*8.0f)
-            npc.player_affinity=std::min(1.0f,npc.player_affinity+dt*0.0020f);
+            npc.player_affinity=std::min(1.0f,npc.player_affinity+
+                dt*(0.0010f+npc.sociability*0.0018f+npc.curiosity*0.0005f));
         if(peer_index<ambient_npcs_.size()){
             AmbientNpc&peer=ambient_npcs_[peer_index];
-            const float bond=std::min(1.0f,npc.relationships[peer_index]+dt*0.006f);
+            const float bond=std::min(1.0f,npc.relationships[peer_index]+
+                dt*(0.0028f+npc.sociability*0.0062f));
             npc.relationships[peer_index]=bond;
             peer.relationships[index]=std::max(peer.relationships[index],bond);
             const float pd=std::sqrt(std::max(peer_distance_squared,1.0e-5f));
             npc.facing={(peer.position.x-npc.position.x)/pd,0.0f,
                 (peer.position.z-npc.position.z)/pd};
         }
-        if(!npc.inside_building&&distance_squared<8.0f*8.0f){
+        if(!npc.inside_building&&distance_squared<player_notice_radius*player_notice_radius){
             npc.watching=true;
             if(distance_squared>1.0e-5f){
                 const float distance=std::sqrt(distance_squared);
                 npc.facing={dx/distance,0.0f,dz/distance};
-                if(distance<2.8f){
-                    const float step=std::min(0.75f*dt,0.04f);
+                if(distance<2.10f+(1.0f-npc.caution)*0.72f){
+                    const float step=std::min((0.45f+npc.caution*0.35f)*dt,0.035f);
                     npc.position.x-=npc.facing.x*step;
                     npc.position.z-=npc.facing.z*step;
                 }
@@ -1356,7 +1390,7 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
                 }
                 continue;
             }
-            float speed=npc.speed;
+            float speed=npc.speed*(0.90f+0.20f*npc.patience);
             if(npc.activity==NpcActivity::Commuting)speed*=1.30f;
             else if(npc.activity==NpcActivity::Working)speed*=0.86f;
             else if(npc.activity==NpcActivity::Shopping)speed*=0.82f;
@@ -1496,6 +1530,18 @@ const char* CityWorld::story_caption() const noexcept {
         default:return "NICO: DEBO DOS MESES DE RENTA.";
     }
 }
+const char* CityWorld::dialogue_caption() const noexcept {
+    static constexpr const char* lines[]={
+        "BUENOS DIAS, NICO. TODO TRANQUILO?",
+        "HOLA. CUIDADO CON EL TRAFICO DE LA AVENIDA.",
+        "PARECE QUE VA A LLOVER. BUSCA REFUGIO.",
+        "QUE TAL, VECINO? VAS AL CENTRO?",
+        "HOLA. SOLO TENGO QUE TERMINAR UN ENCARGO.",
+        "GRACIAS POR AVISAR. NOS VEMOS LUEGO."
+    };
+    return dialogue_phase_==0U?"":lines[dialogue_line_id_%6U];
+}
+
 const char* CityWorld::mission_instruction() const noexcept {
     switch(mission_stage_){
         case MissionStage::FindVehicle:return "AUTO AZUL: RECOGE EL SOBRE.";
@@ -1551,6 +1597,49 @@ void CityWorld::update(float delta,const InputState&input){
     if(anchor_dx*anchor_dx+anchor_dz*anchor_dz>70.0f*70.0f)
         initialize_ambient_npcs();
     update_ambient_npcs(dt);
+    if(dialogue_cooldown_>0.0f)dialogue_cooldown_=std::max(0.0f,dialogue_cooldown_-dt);
+    if(dialogue_phase_!=0U){
+        dialogue_timer_-=dt;
+        if(dialogue_timer_<=0.0f){
+            if(dialogue_phase_==1U){
+                const AmbientNpc&speaker=ambient_npcs_[dialogue_npc_index_];
+                dialogue_phase_=2U;
+                dialogue_line_id_=speaker.curiosity>0.70f?5U:4U;
+                voice_speaker_id_=8;
+                ++voice_event_id_;
+                dialogue_timer_=2.6f;
+            }else{
+                dialogue_phase_=0U;dialogue_timer_=0.0f;
+            }
+        }
+    }else if(!cinematic_active()&&dialogue_cooldown_<=0.0f){
+        std::size_t nearest=ambient_npcs_.size();
+        float nearest_distance=5.8f*5.8f;
+        for(std::size_t i=0;i<ambient_npcs_.size();++i){
+            const AmbientNpc&npc=ambient_npcs_[i];
+            if(npc.inside_building||npc.greeted_player)continue;
+            const float dx=npc.position.x-player_position_.x;
+            const float dz=npc.position.z-player_position_.z;
+            const float distance=dx*dx+dz*dz;
+            if(distance<nearest_distance){nearest_distance=distance;nearest=i;}
+        }
+        if(nearest<ambient_npcs_.size()){
+            AmbientNpc&npc=ambient_npcs_[nearest];
+            npc.greeted_player=true;npc.watching=true;npc.walking=false;
+            const float dx=player_position_.x-npc.position.x;
+            const float dz=player_position_.z-npc.position.z;
+            const float distance=std::sqrt(std::max(dx*dx+dz*dz,1.0e-5f));
+            npc.facing={dx/distance,0.0f,dz/distance};
+            dialogue_npc_index_=nearest;dialogue_phase_=1U;dialogue_timer_=2.4f;
+            dialogue_cooldown_=26.0f;
+            if(environment_.rain_intensity>0.25f)dialogue_line_id_=2U;
+            else if(npc.sociability>0.70f)dialogue_line_id_=3U;
+            else if(npc.curiosity>0.70f)dialogue_line_id_=1U;
+            else dialogue_line_id_=0U;
+            voice_speaker_id_=static_cast<int>(nearest);
+            ++voice_event_id_;
+        }
+    }
     const float traffic_anchor_dx=player_position_.x-traffic_anchor_position_.x;
     const float traffic_anchor_dz=player_position_.z-traffic_anchor_position_.z;
     if(traffic_anchor_dx*traffic_anchor_dx+traffic_anchor_dz*traffic_anchor_dz>90.0f*90.0f)
@@ -1632,8 +1721,9 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         out.push_back(shadow);
     };
     contact_shadow(player_position_,0.43f,0.34f,0.34f);
-    const AnimationClip player_clip=player_speed>5.0f?AnimationClip::Run:
-        (player_speed>0.10f?AnimationClip::Walk:AnimationClip::Idle);
+    const AnimationClip player_clip=dialogue_phase_==2U?AnimationClip::Talk:
+        (player_speed>5.0f?AnimationClip::Run:
+        (player_speed>0.10f?AnimationClip::Walk:AnimationClip::Idle));
     append_humanoid(out,player_position_,{0.12f,0.35f,0.62f,1},{0.12f,0.15f,0.19f,1},
         player_facing_,player_animation_phase_,
         std::min(1.0f,player_speed/kMoveSpeed),true,
@@ -1712,6 +1802,7 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         else if(npc.activity==NpcActivity::Resting)
             npc_clip=(environment_.time_of_day_hours>=22.0f||
                 environment_.time_of_day_hours<6.0f)?AnimationClip::Sleep:AnimationClip::Sit;
+        if(dialogue_phase_==1U&&dialogue_npc_index_==i)npc_clip=AnimationClip::Talk;
         const bool detailed_face=i==detailed_npc;
         append_humanoid(out,npc.position,shirt,pants,npc.facing,
             npc.animation_phase,intensity,detailed_face,npc_skin[i],npc_hair[i],
