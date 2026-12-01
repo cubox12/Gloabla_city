@@ -431,9 +431,6 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
             const Color shutter{0.19f,0.23f,0.24f,1};
             add({{x,1.42f,z-d-0.16f},{2.45f,1.02f,0.065f},shutter,false},false);
             add({{x,2.52f,z-d-0.20f},{2.62f,0.09f,0.10f},{0.80f,0.47f,0.18f,1},false},false);
-            for(int rib=0;rib<7;++rib)
-                add({{x-2.08f+static_cast<float>(rib)*0.69f,1.42f,z-d-0.235f},
-                    {0.025f,0.86f,0.018f},{0.36f,0.41f,0.40f,1},false},false);
             Box exhaust{{x+w*0.55f,h+0.68f,z+d*0.42f},{0.22f,0.64f,0.22f},
                 {0.31f,0.36f,0.36f,1},false};
             exhaust.shape=GeometryShape::Cylinder;add(exhaust,false);
@@ -525,8 +522,9 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
 
         // Street lights are cylindrical and attached to the pedestrian verge.
         for(int side=-1;side<=1;side+=2){
-            const float tx=x+static_cast<float>(side)*10.8f;
-            const float tz=z;
+            const float tx=ox+16.0f+static_cast<float>(bx)*32.0f+
+                static_cast<float>(side)*10.8f;
+            const float tz=oz+16.0f+static_cast<float>(bz)*32.0f;
             Box pole{{tx,2.05f,tz},{0.075f,2.05f,0.075f},{0.26f,0.28f,0.29f,1},false};
             pole.shape=GeometryShape::Cylinder;
             add(pole,false);
