@@ -1141,7 +1141,6 @@ void CityWorld::initialize_ambient_npcs() noexcept {
     npc_anchor_position_=player_position_;
 }
 void CityWorld::update_ambient_npcs(float dt) noexcept {
-    const float hour=environment_.time_of_day_hours;
     auto push_waypoint=[](AmbientNpc&npc,const Vec3&point){
         if(npc.nav_points.size()<256U)npc.nav_points.push_back(point);
         npc.nav_count=npc.nav_points.size();
@@ -1745,7 +1744,8 @@ void CityWorld::update(float delta,const InputState&input){
                 ++voice_event_id_; // Refresh HUD so the caption disappears.
             }
         }
-    }else if(!cinematic_active()&&dialogue_cooldown_<=0.0f){
+    }else if(!cinematic_active()&&!player_inside_interior()&&
+             !player_action_active()&&dialogue_cooldown_<=0.0f){
         std::size_t nearest=ambient_npcs_.size();
         float nearest_distance=5.8f*5.8f;
         for(std::size_t i=0;i<ambient_npcs_.size();++i){
