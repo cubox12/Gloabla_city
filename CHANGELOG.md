@@ -51,5 +51,5 @@
 - Keeps 1536px directional PCF shadows for daylight, softens them in adverse weather and fades them below the horizon; storm lightning briefly raises ambient and sky illumination.
 - Adds rain streaks, accumulated wetness and umbrellas for pedestrians seeking shelter.
 - Gives the five ambient pedestrians role-based routines that change between commuting, working, socializing, resting and sheltering.
-- Varies character height/build, and adds furnished storefront displays with counters, shelves, stools and warm lamps.
+- Varies character height/build, and replaces selected shop fronts with framed open rooms containing counters, shelves, stools, side/rear walls and warm interior lamps (still not enterable).
 - Extends automated tests for time, weather, lightning, umbrellas, NPC schedules, character proportions and storefront displays.
