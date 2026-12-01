@@ -2554,7 +2554,7 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
                 {0.035f,0.18f,0.98f,1},GeometryShape::Ellipsoid);
         }
     };
-    if(parked_mission_car_available_&&!player_vehicle_exists_)
+    if(parked_mission_car_available_)
         draw_oriented_car(vehicle_position_,0.0f,{0.06f,0.25f,0.54f,1},false);
     if(player_vehicle_exists_)
         draw_oriented_car(player_vehicle_position_,player_vehicle_heading_,player_vehicle_color_,false);
