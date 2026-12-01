@@ -140,7 +140,7 @@ void append_tapered_limb(std::vector<float>&out,const Box&b){
         { 0.88f,0.76f},
         { 1.00f,0.55f}
     }};
-    constexpr int segments=20;
+    constexpr int segments=14;
     constexpr float pi=3.14159265358979323846f;
     const Vec3&h=b.half_extent;
     auto sample=[&](int ring,float angle){
@@ -187,7 +187,7 @@ void append_tapered_head(std::vector<float>&out,const Box&b){
         { 0.78f,0.87f,0.85f},
         { 1.00f,0.66f,0.72f}
     }};
-    constexpr int segments=20;
+    constexpr int segments=16;
     constexpr float pi=3.14159265358979323846f;
     const Vec3&h=b.half_extent;
     auto sample=[&](int ring,float angle){
@@ -235,7 +235,7 @@ void append_tapered_torso(std::vector<float>&out,const Box&b){
         { 0.84f,0.86f,0.78f},
         { 1.00f,0.69f,0.68f}
     }};
-    constexpr int segments=20;
+    constexpr int segments=16;
     constexpr float pi=3.14159265358979323846f;
     const Vec3&h=b.half_extent;
     auto sample=[&](int ring,float angle){
@@ -350,9 +350,9 @@ std::size_t geometry_vertex_count(const Box&box,bool high_detail=true){
         case GeometryShape::Foliage:return high_detail?360U:144U;
         case GeometryShape::Cylinder:return high_detail?144U:96U;
         case GeometryShape::SoftBox:return high_detail?324U:144U;
-        case GeometryShape::TaperedHead:return 720U;
-        case GeometryShape::TaperedTorso:return 720U;
-        case GeometryShape::TaperedLimb:return 720U;
+        case GeometryShape::TaperedHead:return 576U;
+        case GeometryShape::TaperedTorso:return 576U;
+        case GeometryShape::TaperedLimb:return 504U;
         case GeometryShape::Box:return 36U;
     }
     return 36U;
@@ -489,7 +489,7 @@ bool GlesRenderer::initialize(){
     dynamic_boxes_.reserve(256);
     // Dynamic humanoids contain mostly tapered 720-vertex parts; reserve to that
     // realistic upper bound rather than the old 960-vertex-per-box worst case.
-    dynamic_vertices_.reserve(640U*720U*10U);
+    dynamic_vertices_.reserve(640U*576U*10U);
     hud_vertices_.reserve(36000U);
     control_vertices_.reserve(16000U);
     GLuint v=compile(GL_VERTEX_SHADER,vs);
