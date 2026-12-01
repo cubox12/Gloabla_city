@@ -125,6 +125,23 @@ public:
     bool ambient_npc_watching_player(std::size_t index) const noexcept {
         return ambient_npcs_[index % ambient_npcs_.size()].watching;
     }
+    bool ambient_npc_talking(std::size_t index) const noexcept {
+        return dialogue_phase_==1U && dialogue_npc_index_==index%ambient_npcs_.size();
+    }
+    float ambient_npc_curiosity(std::size_t index) const noexcept {
+        return ambient_npcs_[index % ambient_npcs_.size()].curiosity;
+    }
+    float ambient_npc_sociability(std::size_t index) const noexcept {
+        return ambient_npcs_[index % ambient_npcs_.size()].sociability;
+    }
+    float ambient_npc_patience(std::size_t index) const noexcept {
+        return ambient_npcs_[index % ambient_npcs_.size()].patience;
+    }
+    bool dialogue_active() const noexcept { return dialogue_phase_!=0U; }
+    bool player_talking() const noexcept { return dialogue_phase_==2U; }
+    std::uint32_t voice_event_id() const noexcept { return voice_event_id_; }
+    int voice_speaker_id() const noexcept { return voice_speaker_id_; }
+    const char* dialogue_caption() const noexcept;
     NpcFocus ambient_npc_focus(std::size_t index) const noexcept {
         return ambient_npcs_[index % ambient_npcs_.size()].focus;
     }
@@ -165,6 +182,8 @@ private:
         std::array<std::uint16_t,static_cast<std::size_t>(NpcFocus::Count)> memory_observations{};
         std::array<float,8> relationships{};
         float player_affinity{0.0f},memory_cooldown{0.0f};
+        float curiosity{0.5f},sociability{0.5f},patience{0.5f},caution{0.5f};
+        bool greeted_player{false};
         bool inside_building{false},exiting_building{false},routine_initialized{false};
         bool walking{true}, watching{false}, sheltering{false};
     };
@@ -211,6 +230,11 @@ private:
     Vec3 npc_anchor_position_{};
     std::uint8_t story_beat_{0};
     float story_line_timer_{0.0f};
+    std::uint32_t voice_event_id_{0};
+    std::uint8_t dialogue_line_id_{0},dialogue_phase_{0};
+    std::size_t dialogue_npc_index_{0};
+    int voice_speaker_id_{0};
+    float dialogue_timer_{0.0f},dialogue_cooldown_{0.0f};
     std::size_t active_building_count_{0};
     std::uint64_t static_geometry_revision_{0};
     StreamingStats streaming_stats_{};
