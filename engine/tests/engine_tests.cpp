@@ -530,6 +530,9 @@ int main(){
     for(int i=0;i<60;++i)dialogue_world.update(0.05f,{0,0});
     assert(dialogue_world.voice_event_id()>greeting_event);
     assert(dialogue_world.voice_speaker_id()==8&&dialogue_world.player_talking());
+    for(int i=0;i<60;++i)dialogue_world.update(0.05f,{0,0});
+    assert(!dialogue_world.dialogue_active());
+    assert(dialogue_world.voice_event_id()>greeting_event+1U);
 
     std::cout<<"GLOBAL ENGINE CORE: PASS chunks="<<world.streaming_stats().active_chunks
         <<" buildings="<<world.building_count()<<" resident_boxes="<<world.static_box_count()
