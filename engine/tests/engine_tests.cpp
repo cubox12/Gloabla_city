@@ -37,10 +37,12 @@ int main(){
     const HumanoidPose work_pose=evaluate_humanoid_pose(AnimationClip::Work,1.5707963f,1.0f);
     const HumanoidPose sit_pose=evaluate_humanoid_pose(AnimationClip::Sit,1.5707963f,1.0f);
     const HumanoidPose sleep_pose=evaluate_humanoid_pose(AnimationClip::Sleep,1.5707963f,1.0f);
+    const HumanoidPose talk_pose=evaluate_humanoid_pose(AnimationClip::Talk,1.5707963f,1.0f);
     assert(run_pose.left_hip_swing>walk_pose.left_hip_swing);
     assert(work_pose.left_arm_swing!=0.0f&&work_pose.right_arm_swing!=0.0f);
     assert(sit_pose.left_knee_bend>0.0f&&sit_pose.right_knee_bend>0.0f);
     assert(sleep_pose.body_bob>0.0f);
+    assert(talk_pose.right_arm_swing>0.0f&&talk_pose.torso_lean>0.0f);
     const VirtualStickLayout stick=virtual_stick_layout(2400,1080);
     assert(stick.radius>58.0f);
     assert(is_virtual_stick_touch(stick.center_x,stick.center_y,2400,1080));
@@ -111,6 +113,9 @@ int main(){
     for(int i=0;i<120;++i)cinematic_lock_world.update(1.0f/60.0f,{0,-1.0f});
     assert(cinematic_lock_world.player_position().z< -0.5f);
     assert(world.ambient_npc_count()==8);
+    assert(world.ambient_npc_curiosity(4)>world.ambient_npc_curiosity(3));
+    assert(world.ambient_npc_sociability(5)>world.ambient_npc_sociability(6));
+    assert(world.ambient_npc_patience(3)>world.ambient_npc_patience(2));
     assert(world.interior_count()>35);
     assert(world.has_player_home());
     assert(world.player_home().kind==InteriorKind::Home);
@@ -156,8 +161,8 @@ int main(){
     assert(!interior_world.player_intersects_building());
     CityWorld weather_world;
     const float starting_hour=weather_world.environment().time_of_day_hours;
-    for(int i=0;i<2300;++i)weather_world.update(0.05f,{0,0});
-    assert(weather_world.environment().time_of_day_hours>starting_hour+6.0f);
+    for(int i=0;i<8900;++i)weather_world.update(0.05f,{0,0});
+    assert(weather_world.environment().time_of_day_hours>starting_hour+3.8f);
     assert(weather_world.environment().weather==WeatherKind::Rain);
     assert(weather_world.environment().rain_intensity>0.45f);
     assert(weather_world.environment().wetness>0.40f);
@@ -178,11 +183,11 @@ int main(){
            std::abs(part.half_extent.x-0.72f)<1.0e-5f)++shelter_umbrellas;
     assert(shelter_umbrellas==3);
     CityWorld storm_world;
-    for(int i=0;i<3620;++i)storm_world.update(0.05f,{0,0});
+    for(int i=0;i<13320;++i)storm_world.update(0.05f,{0,0});
     assert(storm_world.environment().weather==WeatherKind::Storm);
     assert(storm_world.environment().lightning_flash>0.10f);
     CityWorld night_world;
-    for(int i=0;i<6000;++i)night_world.update(0.05f,{0,0});
+    for(int i=0;i<36000;++i)night_world.update(0.05f,{0,0});
     assert(night_world.environment().time_of_day_hours<3.0f);
     assert(night_world.environment().daylight<0.10f);
     assert(std::string(night_world.weather_name()).size()>3);
@@ -507,6 +512,23 @@ int main(){
     std::vector<global_engine::Box> final_dynamic;
     world.gather_dynamic_draw_boxes(final_dynamic);
     assert(all.size()==world.static_box_count()+final_dynamic.size());
+    CityWorld dialogue_world;
+    for(int step=0;step<900&&dialogue_world.voice_event_id()==0U;++step){
+        const Vec3&player=dialogue_world.player_position();
+        const Vec3&npc=dialogue_world.ambient_npc_position(0);
+        const float dx=npc.x-player.x,dz=npc.z-player.z;
+        const float length=std::sqrt(dx*dx+dz*dz);
+        const InputState toward_npc=length>0.1f?InputState{dx/length,dz/length}:InputState{};
+        dialogue_world.update(0.05f,toward_npc);
+    }
+    assert(dialogue_world.voice_event_id()>0U&&dialogue_world.dialogue_active());
+    assert(dialogue_world.voice_speaker_id()>=0&&dialogue_world.voice_speaker_id()<8);
+    assert(std::string(dialogue_world.dialogue_caption()).size()>10U);
+    const std::uint32_t greeting_event=dialogue_world.voice_event_id();
+    for(int i=0;i<60;++i)dialogue_world.update(0.05f,{0,0});
+    assert(dialogue_world.voice_event_id()>greeting_event);
+    assert(dialogue_world.voice_speaker_id()==8&&dialogue_world.player_talking());
+
     std::cout<<"GLOBAL ENGINE CORE: PASS chunks="<<world.streaming_stats().active_chunks
         <<" buildings="<<world.building_count()<<" resident_boxes="<<world.static_box_count()
         <<" chapter=complete dynamic_boxes="<<dynamic.size()<<'\n';
