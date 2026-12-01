@@ -96,9 +96,23 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
     head.shape=GeometryShape::TaperedHead;
     head.yaw=body_yaw;
     out.push_back(head);
-    // Rear hair mass and crown create a more natural head silhouette.
-    ellipsoid(p-f*0.045f+Vec3{0,1.79f+bob,0},{0.139f,0.145f,0.112f},hair);
-    ellipsoid({p.x,1.91f+bob,p.z},{0.148f,0.075f,0.134f},hair);
+    // Hairstyles use different silhouettes, not only different hair colors.
+    if(outfit_style%6==5){
+        ellipsoid(p-f*0.050f+Vec3{0,1.80f+bob,0},{0.145f,0.17f,0.12f},hair);
+        ellipsoid(p+right*(-0.125f)-f*0.018f+Vec3{0,1.65f+bob,0},
+            {0.055f,0.22f,0.075f},hair);
+        ellipsoid(p+right*0.125f-f*0.018f+Vec3{0,1.65f+bob,0},
+            {0.055f,0.22f,0.075f},hair);
+        ellipsoid(p-f*0.12f+Vec3{0,1.60f+bob,0},{0.095f,0.19f,0.09f},hair);
+    }else{
+        ellipsoid(p-f*0.045f+Vec3{0,1.79f+bob,0},{0.139f,0.145f,0.112f},hair);
+        ellipsoid({p.x,1.91f+bob,p.z},{0.148f,0.075f,0.134f},hair);
+        if(outfit_style%5==2){
+            ellipsoid(p-f*0.13f+Vec3{0,1.69f+bob,0},{0.075f,0.12f,0.08f},hair);
+        }else if(outfit_style%5==4){
+            ellipsoid(p-f*0.02f+Vec3{0,2.00f+bob,0},{0.075f,0.065f,0.07f},hair);
+        }
+    }
     ellipsoid({p.x,1.535f+bob,p.z},{0.105f,0.055f,0.105f},shirt);
     if(detailed_face){
         // The protagonist and pedestrians share compact facial detail.
@@ -142,7 +156,7 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
     // or a costly skeletal rig; each style has a deliberately tiny mesh budget.
     const Color leather{0.18f,0.105f,0.055f,1};
     const Color trim{0.72f,0.58f,0.32f,1};
-    switch(outfit_style%5){
+    switch(outfit_style%6){
         case 0: { // courier / messenger bag
             segment(p+right*(-0.19f)+Vec3{0,1.53f+bob,0},
                     p+right*0.18f+f*0.10f+Vec3{0,1.02f+bob,0},0.026f,leather);
@@ -174,11 +188,23 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
                     {0.067f,0.075f,0.018f},trim,body_yaw);
             break;
         }
-        default: { // watch and shirt patch
+        case 4: { // watch and shirt patch
             softbox(left_wrist+Vec3{0,0.018f,0},
                 {0.075f,0.025f,0.071f},{0.08f,0.10f,0.12f,1},body_yaw);
             softbox(p+f*0.17f+right*(-0.15f)+Vec3{0,1.43f+bob,0},
                 {0.045f,0.065f,0.018f},{0.30f,0.35f,0.32f,1},body_yaw);
+            break;
+        }
+        default: { // Mara: tailored burgundy coat, scarf and earpiece
+            const Color coat{0.30f,0.075f,0.105f,1};
+            softbox(p+f*0.16f+right*(-0.12f)+Vec3{0,1.27f+bob,0},
+                {0.11f,0.24f,0.035f},coat,body_yaw);
+            softbox(p+f*0.16f+right*0.12f+Vec3{0,1.27f+bob,0},
+                {0.11f,0.24f,0.035f},coat,body_yaw);
+            softbox(p+f*0.18f+Vec3{0,1.59f+bob,0},
+                {0.12f,0.06f,0.035f},{0.78f,0.53f,0.30f,1},body_yaw);
+            ellipsoid(p+right*0.15f+Vec3{0,1.78f+bob,0},
+                {0.025f,0.035f,0.026f},{0.08f,0.12f,0.14f,1});
             break;
         }
     }
@@ -678,6 +704,25 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
             npc.walking=false;
             continue;
         }
+        // Gentle pedestrian separation avoids two agents occupying the same
+        // sidewalk space without adding a costly crowd-neighbour grid.
+        bool yielding_to_pedestrian=false;
+        for(const AmbientNpc& other:ambient_npcs_){
+            if(&other==&npc)continue;
+            const float sx=npc.position.x-other.position.x;
+            const float sz=npc.position.z-other.position.z;
+            const float separation=sx*sx+sz*sz;
+            if(separation>1.25f*1.25f||separation<1.0e-5f)continue;
+            const float inverse=1.0f/std::sqrt(separation);
+            const float push=std::min(0.55f*dt,0.10f);
+            npc.position.x+=sx*inverse*push;
+            npc.position.z+=sz*inverse*push;
+            npc.facing={sx*inverse,0.0f,sz*inverse};
+            npc.walking=true;
+            yielding_to_pedestrian=true;
+            break;
+        }
+        if(yielding_to_pedestrian)continue;
         const float step=std::min(npc.speed*dt,distance);
         npc.facing={tx/distance,0.0f,tz/distance};
         npc.position.x+=npc.facing.x*step;
@@ -958,6 +1003,18 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         append_humanoid(out,npc.position,shirt,pants,npc.facing,
             npc.animation_phase,intensity,true,npc_skin[i],npc_hair[i],
             static_cast<int>((i+1U)%5U));
+        if(i==4U){
+            // One pedestrian checks a phone while walking, grounding the street crowd.
+            const Vec3 right{npc.facing.z,0.0f,-npc.facing.x};
+            const Vec3 phone=npc.position+right*0.36f+Vec3{0,0.96f,0}+npc.facing*0.08f;
+            Box handset{phone,{0.043f,0.085f,0.025f},{0.035f,0.045f,0.052f,1},false};
+            handset.yaw=std::atan2(npc.facing.x,npc.facing.z);
+            out.push_back(handset);
+            Box screen{phone+npc.facing*0.027f,{0.030f,0.061f,0.008f},
+                {0.20f,0.62f,0.70f,1},false};
+            screen.yaw=handset.yaw;
+            out.push_back(screen);
+        }
     }
 
     // Story characters and mission props appear only during the matching objective.
@@ -970,8 +1027,20 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         contact_shadow(mara,0.43f,0.34f,0.30f);
         append_humanoid(out,mara,{0.46f,0.15f,0.19f,1},{0.13f,0.15f,0.18f,1},
             facing,npc_elapsed_*0.8f,0.04f,true,{0.64f,0.43f,0.32f,1},
-            {0.045f,0.034f,0.028f,1},0);
+            {0.045f,0.034f,0.028f,1},5);
     }else if(mission_stage_==MissionStage::RecoverEvidence){
+        const Vec3 guard{mission_target_.x-5.2f,0.0f,mission_target_.z};
+        const float guard_dx=player_position_.x-guard.x;
+        const float guard_dz=player_position_.z-guard.z;
+        const float guard_distance=std::sqrt(guard_dx*guard_dx+guard_dz*guard_dz);
+        if(guard_distance<22.0f){
+            const Vec3 guard_facing=guard_distance>1.0e-3f?
+                Vec3{guard_dx/guard_distance,0.0f,guard_dz/guard_distance}:Vec3{0,0,1};
+            contact_shadow(guard,0.43f,0.34f,0.30f);
+            append_humanoid(out,guard,{0.10f,0.29f,0.34f,1},{0.12f,0.15f,0.17f,1},
+                guard_facing,npc_elapsed_*0.55f,0.04f,true,{0.50f,0.35f,0.26f,1},
+                {0.035f,0.030f,0.025f,1},3);
+        }
         const Vec3 case_pos=mission_target_+Vec3{1.35f,0.30f,0.45f};
         Box case_body{case_pos,{0.56f,0.30f,0.36f},{0.055f,0.075f,0.085f,1},false};
         case_body.shape=GeometryShape::SoftBox;out.push_back(case_body);
@@ -979,14 +1048,26 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
             {0.12f,0.72f,0.77f,1},false});
         out.push_back({case_pos+Vec3{0.0f,0.0f,0.38f},{0.15f,0.07f,0.025f},
             {0.66f,0.71f,0.69f,1},false});
-    }else if(mission_stage_==MissionStage::ReachSafehouse){
-        const Vec3 entry=mission_target_+Vec3{5.3f,0.0f,0.0f};
-        out.push_back({entry+Vec3{0,1.05f,0},{0.78f,1.0f,0.10f},
-            {0.07f,0.13f,0.12f,1},false});
-        out.push_back({entry+Vec3{0,1.05f,-0.115f},{0.64f,0.86f,0.035f},
-            {0.12f,0.28f,0.24f,1},false});
-        out.push_back({entry+Vec3{0,2.20f,-0.12f},{0.15f,0.14f,0.13f},
-            {0.92f,0.67f,0.29f,1},false});
+    }else if(mission_stage_==MissionStage::ReachSafehouse||mission_stage_==MissionStage::Completed){
+        // The evidence case remains visible on Nico after the warehouse objective.
+        const Vec3 case_pos=player_position_-player_facing_*0.22f+Vec3{0,1.22f,0};
+        Box carried_case{case_pos,{0.20f,0.22f,0.095f},{0.055f,0.075f,0.085f,1},false};
+        carried_case.shape=GeometryShape::SoftBox;
+        carried_case.yaw=std::atan2(player_facing_.x,player_facing_.z);
+        out.push_back(carried_case);
+        Box case_strap{case_pos+Vec3{0,0.22f,0},{0.22f,0.025f,0.035f},
+            {0.50f,0.39f,0.20f,1},false};
+        case_strap.yaw=carried_case.yaw;
+        out.push_back(case_strap);
+        if(mission_stage_==MissionStage::ReachSafehouse){
+            const Vec3 entry=mission_target_+Vec3{5.3f,0.0f,0.0f};
+            out.push_back({entry+Vec3{0,1.05f,0},{0.78f,1.0f,0.10f},
+                {0.07f,0.13f,0.12f,1},false});
+            out.push_back({entry+Vec3{0,1.05f,-0.115f},{0.64f,0.86f,0.035f},
+                {0.12f,0.28f,0.24f,1},false});
+            out.push_back({entry+Vec3{0,2.20f,-0.12f},{0.15f,0.14f,0.13f},
+                {0.92f,0.67f,0.29f,1},false});
+        }
     }
 
     // Traffic uses compact, axis-aligned mesh parts and one shared silhouette.
