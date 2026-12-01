@@ -38,6 +38,8 @@ private:
     int hud_cached_width_{0},hud_cached_height_{0},hud_cached_distance_{-1},hud_cached_stage_{-1};
     int hud_cached_story_beat_{-1},hud_cached_minute_{-1},hud_cached_weather_{-1},hud_cached_cinematic_phase_{-1};
     int hud_cached_dialogue_event_{-1};
+    int hud_cached_vehicle_speed_{-1},hud_cached_wanted_{-1},hud_cached_police_distance_{-1};
+    bool hud_cached_in_vehicle_{false},hud_cached_police_{false};
     std::uint32_t hud_cached_prompt_hash_{0};
     GLsizei shadow_map_size_{1536};
     float render_distance_{205.0f},shadow_distance_{145.0f},high_detail_distance_{105.0f};
