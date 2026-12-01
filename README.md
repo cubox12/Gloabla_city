@@ -2,7 +2,7 @@
 
 GLOBAL CITY 0.6 se conserva como prototipo de referencia. La nueva línea de desarrollo es **GLOBAL CITY-BETA 0.1 / GLOBAL ENGINE**, un motor propio en C++17 que se desarrolla por separado y no carga el runtime de Godot.
 
-El motor nativo ya incluye un mundo de 4096 × 4096 con streaming por sectores, seis distritos con arquitectura y alturas distintas, patios y plazas que sustituyen algunas manzanas, hitos urbanos reconocibles, tráfico ligero, peatones con variaciones y una historia jugable de cinco objetivos: reparto, encuentro con Mara, recuperación de la caja negra, llegada al refugio y búsqueda del transmisor en el mercado.
+El motor nativo ya incluye un mundo de 4096 × 4096 con streaming por sectores, seis distritos, patios y plazas, hitos urbanos, tráfico ligero y una historia jugable de cinco objetivos. También incorpora un ciclo de 24 horas, clima cambiante (nublado, lluvia, tormenta y niebla), iluminación y sombras ligadas al sol, superficies húmedas, relámpagos, peatones con horarios básicos y locales con espacios amueblados visibles desde la calle.
 
 ## Validar el núcleo nativo
 
@@ -16,4 +16,4 @@ El núcleo y las pruebas de estrés se validan en GitHub Actions. La compilació
 
 La migración es gradual: el proyecto anterior permanece intacto como referencia hasta que el motor nuevo reproduzca las funciones del juego. No se versionan APKs, bibliotecas compiladas ni cachés. Los APK de prueba se publican como artefactos temporales de GitHub Actions.
 
-Detalles técnicos, controles, límites gráficos y estructura de la historia: [engine/README.md](engine/README.md).
+Detalles técnicos, controles, límites gráficos, rutinas NPC y estructura de la historia: [engine/README.md](engine/README.md).
