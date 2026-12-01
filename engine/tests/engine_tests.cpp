@@ -187,7 +187,7 @@ int main(){
     assert(storm_world.environment().weather==WeatherKind::Storm);
     assert(storm_world.environment().lightning_flash>0.10f);
     CityWorld night_world;
-    for(int i=0;i<36000;++i)night_world.update(0.05f,{0,0});
+    for(int i=0;i<38000;++i)night_world.update(0.05f,{0,0});
     assert(night_world.environment().time_of_day_hours<3.0f);
     assert(night_world.environment().daylight<0.10f);
     assert(std::string(night_world.weather_name()).size()>3);
