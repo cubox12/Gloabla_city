@@ -24,7 +24,7 @@ Native C++17 / Android NativeActivity / OpenGL ES 3.0 runtime for GLOBAL CITY.
 - The HUD reports live local temperature alongside the clock and weather.
 
 ## NPC awareness and simple relationships
-- Each pedestrian tracks lightweight observations of the player, home, workplace, shops, weather, traffic and other residents. Their current focus is exposed to the simulation and changes as they encounter these things.
+- Each pedestrian tracks lightweight observations of the player, home, workplace, shops, weather, passing traffic, parked vehicles, nearby mission objects and other residents. Their current focus is exposed to the simulation and changes as they encounter these things.
 - Familiarity with Nico grows slowly when he repeatedly stays nearby; residents also build small reciprocal social bonds when they meet during social hours. These values are intentionally simple and deterministic, not a full dialogue, memory-language or economic simulation.
 - NPCs use their current focus to prioritize weather shelter, player awareness, social partners, room activities and nearby traffic.
 
