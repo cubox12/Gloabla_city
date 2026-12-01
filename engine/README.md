@@ -81,3 +81,5 @@ The world grid is finite and generated on demand. The renderer remains an origin
 - Crosswalks align to the road grid, with deterministic manhole covers and asphalt repairs adding local variation.
 - GLES selects a GPU profile from renderer identity and texture limits. Older mobile GPUs use a 768px shadow map, shorter view/shadow ranges, tighter high-detail distance and fewer local lights; stronger hardware retains 1536px shadows.
 - Initial dynamic-geometry reserve is reduced to avoid holding several extra MiB when idle. Existing chunk LOD and frustum culling remain enabled.
+
+- The streamed city bounds grow from 4,096 × 4,096 to 6,144 × 6,144 world units (96 × 96 chunks). The active 5 × 5 chunk window stays unchanged, so the larger world does not multiply resident chunk memory.
