@@ -53,3 +53,8 @@
 - Gives the five ambient pedestrians role-based routines that change between commuting, working, socializing, resting and sheltering.
 - Varies character height/build, and replaces selected shop fronts with framed open rooms containing counters, shelves, stools, side/rear walls and warm interior lamps (still not enterable).
 - Extends automated tests for time, weather, lightning, umbrellas, NPC schedules, character proportions and storefront displays.
+
+## Night lighting and furnished shop rooms
+
+- Selects up to eight nearby street/shop lamps and adds warm distance-attenuated point lighting at dusk and night.
+- Replaces selected shop-front facades with framed open-front rooms; interiors sit inside the building shell and remain blocked to traversal.
