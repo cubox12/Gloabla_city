@@ -171,6 +171,7 @@ public:
     std::uint8_t wanted_level() const noexcept { return wanted_level_; }
     bool police_active() const noexcept { return police_active_; }
     float police_distance() const noexcept { return police_distance_; }
+    const Vec3& police_position() const noexcept { return police_position_; }
     bool player_vehicle_stolen() const noexcept { return player_vehicle_stolen_; }
     std::size_t traffic_vehicle_count() const noexcept { return traffic_vehicles_.size(); }
     const Vec3& traffic_vehicle_position(std::size_t index) const noexcept {
