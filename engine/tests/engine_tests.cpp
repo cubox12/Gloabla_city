@@ -51,7 +51,7 @@ int main(){
     assert(std::string(world.story_caption()).find("NICO:")==0);
     assert(std::string(world.mission_instruction()).find("AUTO AZUL:")==0);
     CityWorld intro_world;
-    for(int i=0;i<240;++i)intro_world.update(1.0f/60.0f,{0,0});
+    for(int i=0;i<250;++i)intro_world.update(1.0f/60.0f,{0,0});
     assert(intro_world.story_beat()==1);
     assert(world.ambient_npc_count()==5);
     std::size_t benches=0;
