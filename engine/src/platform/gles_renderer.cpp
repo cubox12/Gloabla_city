@@ -387,11 +387,16 @@ bool GlesRenderer::initialize(){
     static constexpr char vs[]=
         "#version 300 es\n"
         "layout(location=0) in vec3 aPosition;layout(location=1) in vec3 aNormal;layout(location=2) in vec4 aColor;"
-        "uniform mat4 uMVP;uniform mat4 uView;uniform mat4 uLightMVP;"
+        "uniform mat4 uMVP;uniform mat4 uView;uniform mat4 uLightMVP;uniform vec4 uAtmosphere;"
         "out vec4 vColor;out vec3 vNormal;out vec3 vWorldPosition;out vec3 vViewPosition;out vec4 vShadowPosition;"
         "out float vFogDepth;out float vViewHeight;"
-        "void main(){vec4 p=vec4(aPosition,1.0);vec4 viewPosition=uView*p;gl_Position=uMVP*p;vShadowPosition=uLightMVP*p;"
-        "vColor=aColor;vNormal=aNormal;vWorldPosition=aPosition;vViewPosition=viewPosition.xyz;"
+        "void main(){float foliage=smoothstep(0.06,0.16,aColor.g-aColor.r)*(1.0-smoothstep(0.42,0.70,aColor.r));"
+        "float sway=sin(aPosition.x*0.43+aPosition.z*0.37+uAtmosphere.w*6.2831853);"
+        "float amplitude=min(0.075,uAtmosphere.z*0.0065);"
+        "vec3 position=aPosition+vec3(uAtmosphere.x*sway*amplitude*foliage,0.0,"
+        "uAtmosphere.y*sway*amplitude*0.55*foliage);"
+        "vec4 p=vec4(position,1.0);vec4 viewPosition=uView*p;gl_Position=uMVP*p;vShadowPosition=uLightMVP*p;"
+        "vColor=aColor;vNormal=aNormal;vWorldPosition=position;vViewPosition=viewPosition.xyz;"
         "vFogDepth=length(viewPosition.xyz);vViewHeight=viewPosition.y;}\n";
     static constexpr char fs[]=
         "#version 300 es\nprecision highp float;"
@@ -543,8 +548,13 @@ bool GlesRenderer::initialize(){
     static constexpr char shadow_vs[]=
         "#version 300 es\n"
         "layout(location=0) in vec3 aPosition;layout(location=2) in vec4 aColor;"
-        "uniform mat4 uShadowMVP;out float vAlpha;"
-        "void main(){gl_Position=uShadowMVP*vec4(aPosition,1.0);vAlpha=aColor.a;}\n";
+        "uniform mat4 uShadowMVP;uniform vec4 uAtmosphere;out float vAlpha;"
+        "void main(){float foliage=smoothstep(0.06,0.16,aColor.g-aColor.r)*(1.0-smoothstep(0.42,0.70,aColor.r));"
+        "float sway=sin(aPosition.x*0.43+aPosition.z*0.37+uAtmosphere.w*6.2831853);"
+        "float amplitude=min(0.075,uAtmosphere.z*0.0065);"
+        "vec3 position=aPosition+vec3(uAtmosphere.x*sway*amplitude*foliage,0.0,"
+        "uAtmosphere.y*sway*amplitude*0.55*foliage);"
+        "gl_Position=uShadowMVP*vec4(position,1.0);vAlpha=aColor.a;}\n";
     static constexpr char shadow_fs[]=
         "#version 300 es\nprecision highp float;in float vAlpha;"
         "void main(){if(vAlpha<0.99)discard;}\n";
@@ -572,7 +582,10 @@ bool GlesRenderer::initialize(){
     }
     if(shadow_v)glDeleteShader(shadow_v);
     if(shadow_f)glDeleteShader(shadow_f);
-    if(shadow_program_)shadow_mvp_location_=glGetUniformLocation(shadow_program_,"uShadowMVP");
+    if(shadow_program_){
+        shadow_mvp_location_=glGetUniformLocation(shadow_program_,"uShadowMVP");
+        shadow_atmosphere_location_=glGetUniformLocation(shadow_program_,"uAtmosphere");
+    }
 
     glGenBuffers(1,&dynamic_vertex_buffer_);
     glGenBuffers(1,&hud_vertex_buffer_);
@@ -580,8 +593,8 @@ bool GlesRenderer::initialize(){
     gpu_chunks_.reserve(25U);
     dynamic_boxes_.reserve(640U);
 
-    if(shadow_program_&&shadow_mvp_location_>=0&&light_mvp_location_>=0&&
-       shadow_map_location_>=0&&shadows_enabled_location_>=0){
+    if(shadow_program_&&shadow_mvp_location_>=0&&shadow_atmosphere_location_>=0&&
+       light_mvp_location_>=0&&shadow_map_location_>=0&&shadows_enabled_location_>=0){
         glGenTextures(1,&shadow_depth_texture_);
         glBindTexture(GL_TEXTURE_2D,shadow_depth_texture_);
         glTexImage2D(GL_TEXTURE_2D,0,GL_DEPTH_COMPONENT24,kShadowMapSize,kShadowMapSize,0,
@@ -973,7 +986,8 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
     const Mat4 light_mvp=multiply(light_projection,light_view);
     const bool shadows_active=environment.daylight>0.10f&&shadow_framebuffer_!=0&&
         shadow_depth_texture_!=0&&shadow_program_!=0&&dynamic_vertex_buffer_!=0&&
-        light_mvp_location_>=0&&shadow_map_location_>=0&&shadows_enabled_location_>=0;
+        light_mvp_location_>=0&&shadow_atmosphere_location_>=0&&
+        shadow_map_location_>=0&&shadows_enabled_location_>=0;
 
     // Directional depth pass. Chunks are uploaded lazily and share their LOD buffers
     // with the color pass; only nearby sectors contribute to the 1536px shadow map.
@@ -989,6 +1003,8 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
         glClear(GL_DEPTH_BUFFER_BIT);
         glUseProgram(shadow_program_);
         glUniformMatrix4fv(shadow_mvp_location_,1,GL_FALSE,light_mvp.v.data());
+        glUniform4f(shadow_atmosphere_location_,environment.wind_direction_x,
+            environment.wind_direction_z,environment.wind_speed_mps,environment.cloud_drift);
         auto shadow_attributes=[](){
             constexpr GLsizei stride=static_cast<GLsizei>(10U*sizeof(float));
             glEnableVertexAttribArray(0);
@@ -1167,7 +1183,7 @@ void GlesRenderer::shutdown(){
     sun_direction_location_=-1;sun_color_location_=-1;ambient_color_location_=-1;
     fog_color_location_=-1;sky_zenith_location_=-1;sky_horizon_location_=-1;
     environment_location_=-1;atmosphere_location_=-1;fog_density_location_=-1;local_lights_location_=-1;shadow_mvp_location_=-1;hud_cached_cinematic_phase_=-1;
-    shadow_map_location_=-1;shadows_enabled_location_=-1;dynamic_boxes_.clear();
+    shadow_atmosphere_location_=-1;shadow_map_location_=-1;shadows_enabled_location_=-1;dynamic_boxes_.clear();
     dynamic_vertices_.clear();hud_vertices_.clear();
     control_vertices_.clear();dynamic_buffer_capacity_bytes_=0;hud_vertex_count_=0;
     hud_cached_width_=0;hud_cached_height_=0;hud_cached_distance_=-1;hud_cached_stage_=-1;
