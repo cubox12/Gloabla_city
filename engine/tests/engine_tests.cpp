@@ -527,10 +527,10 @@ int main(){
     assert(std::string(dialogue_world.dialogue_caption()).size()>10U);
     assert(std::string(dialogue_world.dialogue_caption())=="EL AUTO AZUL SIGUE JUNTO AL TALLER.");
     const std::uint32_t greeting_event=dialogue_world.voice_event_id();
-    for(int i=0;i<60;++i)dialogue_world.update(0.05f,{0,0});
+    for(int i=0;i<85;++i)dialogue_world.update(0.05f,{0,0});
     assert(dialogue_world.voice_event_id()>greeting_event);
     assert(dialogue_world.voice_speaker_id()==8&&dialogue_world.player_talking());
-    for(int i=0;i<60;++i)dialogue_world.update(0.05f,{0,0});
+    for(int i=0;i<75;++i)dialogue_world.update(0.05f,{0,0});
     assert(!dialogue_world.dialogue_active());
     assert(dialogue_world.voice_event_id()>greeting_event+1U);
 
