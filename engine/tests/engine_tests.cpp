@@ -84,6 +84,10 @@ int main(){
     std::vector<Box> rainy_scene;
     weather_world.gather_dynamic_draw_boxes(rainy_scene);
     assert(rainy_scene.size()>=370);
+    CityWorld storm_world;
+    for(int i=0;i<3630;++i)storm_world.update(0.05f,{0,0});
+    assert(storm_world.environment().weather==WeatherKind::Storm);
+    assert(storm_world.environment().lightning_flash>0.45f);
     CityWorld night_world;
     for(int i=0;i<6000;++i)night_world.update(0.05f,{0,0});
     assert(night_world.environment().time_of_day_hours<3.0f);
