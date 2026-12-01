@@ -1622,7 +1622,7 @@ void CityWorld::update(float delta,const InputState&input){
                 }
                 voice_speaker_id_=8;
                 ++voice_event_id_;
-                dialogue_timer_=2.6f;
+                dialogue_timer_=3.4f;
             }else{
                 dialogue_phase_=0U;dialogue_timer_=0.0f;
                 ++voice_event_id_; // Refresh HUD so the caption disappears.
@@ -1646,7 +1646,7 @@ void CityWorld::update(float delta,const InputState&input){
             const float dz=player_position_.z-npc.position.z;
             const float distance=std::sqrt(std::max(dx*dx+dz*dz,1.0e-5f));
             npc.facing={dx/distance,0.0f,dz/distance};
-            dialogue_npc_index_=nearest;dialogue_phase_=1U;dialogue_timer_=2.4f;
+            dialogue_npc_index_=nearest;dialogue_phase_=1U;dialogue_timer_=3.8f;
             dialogue_cooldown_=26.0f;
             switch(mission_stage_){
                 case MissionStage::FindVehicle:dialogue_line_id_=6U;break;
