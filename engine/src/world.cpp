@@ -833,7 +833,7 @@ const char* CityWorld::story_caption() const noexcept {
         case 8:return "RADIO: SENAL PERDIDA.";
         case 9:return "MARA: PASO VIEJO. VEN SOLO.";
         case 10:return "MARA: EL SOBRE ERA UN CEBO.";
-        case 11:return "NICO: BUSCARE LA CAJA NEGRA.";
+        case 11:return "TAVO: NO DEBERIAS ESTAR AQUI.";
         case 12:return "RADIO: CIERRAN EL DISTRITO.";
         case 13:return "MARA: EL REFUGIO ESTA AL FINAL.";
         case 14:return "NICO: ESTA VEZ, NOS VAMOS.";
@@ -933,9 +933,13 @@ void CityWorld::update(float delta,const InputState&input){
         mission_state_=MissionState::Completed;
         story_beat_=14;story_line_timer_=0.0f;
     }
+    // The warehouse guard speaks only when Nico is close enough to notice him.
+    if(mission_stage_==MissionStage::RecoverEvidence&&story_beat_==10&&mission_distance_<=22.0f){
+        story_beat_=11;
+        story_line_timer_=0.0f;
+    }
     // Timed radio exchanges move the story forward without skipping objectives.
-    if((story_beat_>=5&&story_beat_<=7)||story_beat_==8||
-       story_beat_==10||story_beat_==12){
+    if((story_beat_>=5&&story_beat_<=7)||story_beat_==8||story_beat_==12){
         story_line_timer_+=dt;
         if(story_line_timer_>=3.7f){
             story_line_timer_=0.0f;
