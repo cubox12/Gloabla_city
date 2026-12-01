@@ -318,7 +318,8 @@ void CityWorld::update_environment(float dt) noexcept {
     environment_.rain_intensity+=(target_rain-environment_.rain_intensity)*blend;
     environment_.fog_density+=(target_fog-environment_.fog_density)*blend;
     environment_.humidity+=(target_humidity-environment_.humidity)*std::min(1.0f,dt*0.18f);
-    const float gust_wave=0.5f+0.5f*std::sin(npc_elapsed_*0.73f+weather_sequence_*1.7f);
+    const float weather_phase=static_cast<float>(weather_sequence_)*1.7f;
+    const float gust_wave=0.5f+0.5f*std::sin(npc_elapsed_*0.73f+weather_phase);
     environment_.wind_speed_mps+=(target_wind*(0.78f+0.44f*gust_wave)-
         environment_.wind_speed_mps)*std::min(1.0f,dt*0.32f);
     const float wind_angle=0.62f+0.34f*std::sin(npc_elapsed_*0.021f)+
@@ -955,6 +956,7 @@ void CityWorld::reset(){
     player_position_={};player_velocity_={};player_facing_={0.0f,0.0f,-1.0f};
     player_animation_phase_=0.0f;npc_elapsed_=0.0f;intro_elapsed_=0.0f;
     player_home_={};has_player_home_=false;
+    ambient_npcs_={};
     story_beat_=0;story_line_timer_=0.0f;package_delivered_=false;
     environment_={};
     environment_.time_of_day_hours=8.0f;
