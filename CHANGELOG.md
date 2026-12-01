@@ -43,3 +43,13 @@
 - Adds the fifth objective "Señal en el mercado", with a visible transmitter pickup and carried-radio state.
 - Replaces selected residential, industrial and market building lots with courtyards, freight yards and stalls.
 - Adds deterministic tests for the open lots, district landmarks and the five-objective route.
+
+## Day/night, weather and living streets
+
+- Adds a 24-hour in-game clock and deterministic transitions between clear, cloudy, rain, storm and fog.
+- Drives the sun direction, dawn/dusk color, night ambient light, emissive windows/street lamps, fog and wet-road highlights from world environment state.
+- Keeps 1536px directional PCF shadows for daylight, softens them in adverse weather and fades them below the horizon; storm lightning briefly raises ambient and sky illumination.
+- Adds rain streaks, accumulated wetness and umbrellas for pedestrians seeking shelter.
+- Gives the five ambient pedestrians role-based routines that change between commuting, working, socializing, resting and sheltering.
+- Varies character height/build, and adds furnished storefront displays with counters, shelves, stools and warm lamps.
+- Extends automated tests for time, weather, lightning, umbrellas, NPC schedules, character proportions and storefront displays.
