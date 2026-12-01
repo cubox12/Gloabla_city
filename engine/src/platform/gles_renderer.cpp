@@ -704,6 +704,10 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
     const int stage=static_cast<int>(world.mission_stage());
     const int time_minute=static_cast<int>(world.environment().time_of_day_hours*60.0f);
     const int weather=static_cast<int>(world.environment().weather);
+    const int vehicle_speed=static_cast<int>(world.vehicle_speed_kph()+0.5f);
+    const int wanted=static_cast<int>(world.wanted_level());
+    const int police_distance=std::max(0,static_cast<int>(world.police_distance()+0.5f));
+    const bool in_vehicle=world.player_in_vehicle(),police=world.police_active();
     const char* prompt=world.interaction_prompt();
     std::uint32_t prompt_hash=2166136261U;
     for(const char*ch=prompt;*ch!='\0';++ch){
@@ -719,7 +723,9 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
        hud_cached_minute_!=time_minute||hud_cached_weather_!=weather||
        hud_cached_cinematic_phase_!=cinematic_phase||
        hud_cached_dialogue_event_!=static_cast<int>(world.voice_event_id())||
-       hud_cached_prompt_hash_!=prompt_hash){
+       hud_cached_vehicle_speed_!=vehicle_speed||hud_cached_wanted_!=wanted||
+       hud_cached_police_distance_!=police_distance||hud_cached_in_vehicle_!=in_vehicle||
+       hud_cached_police_!=police||hud_cached_prompt_hash_!=prompt_hash){
         hud_vertices_.clear();
         hud_vertices_.reserve(36000);
         auto add_vertex=[&](float px,float py,const Color&color){
@@ -732,7 +738,7 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
             add_vertex(x,y,color);add_vertex(x+w,y+h,color);add_vertex(x,y+h,color);
         };
         const float panel_width=std::min(static_cast<float>(width_-24),520.0f);
-        const float panel_height=246.0f;
+        const float panel_height=294.0f;
         const float scale=std::max(1.15f,std::min(2.5f,
             std::min(static_cast<float>(width_)/500.0f,static_cast<float>(height_)/260.0f)));
         if(world.cinematic_active()){
@@ -800,12 +806,24 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
         draw_text(environment_line,27,188,muted);
         if(world.dialogue_active())draw_text(world.dialogue_caption(),27,214,white);
         else draw_text(world.interaction_prompt(),27,214,white);
+        if(in_vehicle){
+            char speed_line[40]{};
+            std::snprintf(speed_line,sizeof(speed_line),"VELOCIDAD %03d KMH",vehicle_speed);
+            draw_text(speed_line,27,241,white);
+            char wanted_line[52]{};
+            if(police)std::snprintf(wanted_line,sizeof(wanted_line),"BUSCADO %d/3 POLICIA %03d M",wanted,police_distance);
+            else std::snprintf(wanted_line,sizeof(wanted_line),"BUSCADO %d/3",wanted);
+            draw_text(wanted_line,27,267,wanted>0?Color{1.0f,0.66f,0.28f,1}:muted);
+        }
         hud_cached_width_=width_;hud_cached_height_=height_;
         hud_cached_distance_=distance;hud_cached_complete_=complete;hud_cached_stage_=stage;
         hud_cached_story_beat_=static_cast<int>(world.story_beat());
         hud_cached_minute_=time_minute;hud_cached_weather_=weather;
         hud_cached_cinematic_phase_=cinematic_phase;
         hud_cached_dialogue_event_=static_cast<int>(world.voice_event_id());
+        hud_cached_vehicle_speed_=vehicle_speed;hud_cached_wanted_=wanted;
+        hud_cached_police_distance_=police_distance;hud_cached_in_vehicle_=in_vehicle;
+        hud_cached_police_=police;
         hud_cached_prompt_hash_=prompt_hash;
         hud_vertex_count_=static_cast<GLsizei>(hud_vertices_.size()/10U);
         glBindBuffer(GL_ARRAY_BUFFER,hud_vertex_buffer_);
@@ -889,6 +907,15 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
         disk(map_cx+target_dx,map_cy+target_dz,4.1f,objective_color);
         disk(map_cx,map_cy,4.2f,{0.94f,0.97f,0.98f,1});
         disk(map_cx,map_cy,2.3f,{0.12f,0.42f,0.95f,1});
+        if(world.police_active()){
+            const Vec3&police_pos=world.police_position();
+            float police_x=(police_pos.x-position.x)*map_scale;
+            float police_z=(police_pos.z-position.z)*map_scale;
+            const float police_edge=map_inner*0.5f-6.0f;
+            const float police_max=std::max(std::abs(police_x),std::abs(police_z));
+            if(police_max>police_edge){const float factor=police_edge/police_max;police_x*=factor;police_z*=factor;}
+            disk(map_cx+police_x,map_cy+police_z,3.1f,{0.98f,0.13f,0.10f,1});
+        }
     }
     const VirtualStickLayout stick=virtual_stick_layout(width_,height_);
     const float base_x=stick.center_x;
