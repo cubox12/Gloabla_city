@@ -64,6 +64,7 @@ public:
     float mission_distance() const noexcept { return mission_distance_; }
     std::uint8_t story_beat() const noexcept { return story_beat_; }
     const char* story_caption() const noexcept;
+    const char* mission_instruction() const noexcept;
     std::size_t ambient_npc_count() const noexcept { return ambient_npcs_.size(); }
     const Vec3& ambient_npc_position(std::size_t index) const noexcept {
         return ambient_npcs_[index % ambient_npcs_.size()].position;
@@ -95,7 +96,7 @@ private:
         Color color{0.70f,0.18f,0.12f,1.0f};
         float cruise_speed{4.0f}, current_speed{0.0f}, pause_timer{0.0f};
         int direction{1};
-        bool along_z{true}, braking{false};
+        bool along_z{true}, braking{false}, utility_van{false};
     };
     void initialize_traffic_vehicles() noexcept;
     void update_traffic_vehicles(float delta_seconds) noexcept;
@@ -117,7 +118,7 @@ private:
     MissionStage mission_stage_{MissionStage::FindVehicle};
     float npc_elapsed_{0.0f};
     std::array<AmbientNpc,5> ambient_npcs_{};
-    std::array<TrafficVehicle,3> traffic_vehicles_{};
+    std::array<TrafficVehicle,4> traffic_vehicles_{};
     Vec3 traffic_anchor_position_{};
     Vec3 npc_anchor_position_{};
     std::uint8_t story_beat_{0};
