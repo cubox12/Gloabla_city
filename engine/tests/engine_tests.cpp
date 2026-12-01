@@ -294,6 +294,13 @@ int main(){
             factory_stacks=factory_stacks||(box.shape==GeometryShape::Cylinder&&
                 std::abs(box.color.r-0.27f)<1.0e-5f&&std::abs(box.color.g-0.31f)<1.0e-5f);
     assert(factory_stacks);
+    bool loading_yard=false;
+    for(const WorldChunk& chunk:world.active_chunks())if(chunk.x==6&&chunk.z==-3)
+        for(const Box& box:chunk.high_detail_boxes)
+            loading_yard=loading_yard||(box.shape==GeometryShape::SoftBox&&
+                std::abs(box.center.y-1.45f)<1.0e-5f&&
+                std::abs(box.color.r-0.20f)<1.0e-5f&&std::abs(box.color.g-0.34f)<1.0e-5f);
+    assert(loading_yard);
     assert(world.mission_stage()==global_engine::MissionStage::ReachSafehouse);
     assert(world.story_beat()==12);
     std::vector<global_engine::Box> evidence_scene;
@@ -322,6 +329,12 @@ int main(){
             rooftop_garden=rooftop_garden||(box.shape==GeometryShape::Foliage&&
                 std::abs(box.color.r-0.18f)<1.0e-5f&&std::abs(box.color.g-0.40f)<1.0e-5f);
     assert(rooftop_garden);
+    bool residential_courtyard=false;
+    for(const WorldChunk& chunk:world.active_chunks())if(chunk.x==1&&chunk.z==5)
+        for(const Box& box:chunk.high_detail_boxes)
+            residential_courtyard=residential_courtyard||(box.shape==GeometryShape::Cylinder&&
+                std::abs(box.color.r-0.13f)<1.0e-5f&&std::abs(box.color.g-0.39f)<1.0e-5f);
+    assert(residential_courtyard);
     std::vector<global_engine::Box> radio_scene;
     world.gather_dynamic_draw_boxes(radio_scene);
     bool market_radio=false;
@@ -346,6 +359,12 @@ int main(){
         }
     }
     assert(found_market&&market_canopy);
+    bool market_stall=false;
+    for(const WorldChunk& chunk:world.active_chunks())if(chunk.x==0&&chunk.z==-5)
+        for(const Box& box:chunk.high_detail_boxes)
+            market_stall=market_stall||(std::abs(box.center.y-1.04f)<1.0e-5f&&
+                std::abs(box.color.r-0.34f)<1.0e-5f&&std::abs(box.color.g-0.22f)<1.0e-5f);
+    assert(market_stall);
     assert(world.mission_distance()<=4.25f);
     assert(!world.player_intersects_building());
 
