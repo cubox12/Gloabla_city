@@ -399,7 +399,7 @@ bool GlesRenderer::initialize(){
         "in float vFogDepth;in float vViewHeight;uniform float uLightingEnabled;uniform vec3 uCameraPosition;"
         "uniform vec3 uSunDirection;uniform vec3 uSunColor;uniform vec3 uAmbientColor;"
         "uniform vec3 uFogColor;uniform vec3 uSkyZenith;uniform vec3 uSkyHorizon;"
-        "uniform vec4 uEnvironment;uniform float uFogDensity;uniform vec4 uLocalLights[8];"
+        "uniform vec4 uEnvironment;uniform vec4 uAtmosphere;uniform float uFogDensity;uniform vec4 uLocalLights[8];"
         "uniform sampler2D uShadowMap;uniform float uShadowsEnabled;"
         "out vec4 outColor;"
         "float hash31(vec3 p){p=fract(p*0.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}"
@@ -456,6 +456,8 @@ bool GlesRenderer::initialize(){
         "float wetSpec=asphalt*uEnvironment.z*0.34;"
         "vec3 lit=albedo*(ambient+uSunColor*diffuse*mix(0.38,1.0,shadow))+vec3(specular+wetSpec*pow(max(dot(N,H),0.0),28.0))*mix(0.50,1.0,shadow);"
         "vec3 reflectedDirection=reflect(-V,N);"
+        "float waterRipple=sin(vWorldPosition.x*0.43+vWorldPosition.z*0.31+uAtmosphere.w*6.2831)*0.025*uAtmosphere.z;"
+        "reflectedDirection=normalize(reflectedDirection+vec3(uAtmosphere.x,waterRipple,uAtmosphere.y)*0.035);"
         "vec3 skyReflection=mix(uSkyHorizon,uSkyZenith,smoothstep(0.05,0.95,0.5+0.5*reflectedDirection.y));"
         "float wetReflection=asphalt*uEnvironment.z*(0.035+0.10*max(reflectedDirection.y,0.0));"
         "lit+=skyReflection*wetReflection*0.42;"
@@ -532,6 +534,7 @@ bool GlesRenderer::initialize(){
     sky_zenith_location_=glGetUniformLocation(program_,"uSkyZenith");
     sky_horizon_location_=glGetUniformLocation(program_,"uSkyHorizon");
     environment_location_=glGetUniformLocation(program_,"uEnvironment");
+    atmosphere_location_=glGetUniformLocation(program_,"uAtmosphere");
     fog_density_location_=glGetUniformLocation(program_,"uFogDensity");
     local_lights_location_=glGetUniformLocation(program_,"uLocalLights[0]");
     shadow_map_location_=glGetUniformLocation(program_,"uShadowMap");
@@ -921,7 +924,7 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
     const EnvironmentState& environment=world.environment();
     constexpr float pi=3.14159265358979323846f;
     const float hour=environment.time_of_day_hours;
-    const float azimuth=hour*(2.0f*pi/24.0f);
+    const float azimuth=environment.sun_azimuth_radians;
     const float solar_angle=(hour-6.0f)*(pi/12.0f);
     const float sun_elevation=std::sin(solar_angle);
     const Vec3 light_direction=normalize({std::cos(azimuth)*0.72f,
@@ -1039,6 +1042,9 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
     if(environment_location_>=0)
         glUniform4f(environment_location_,environment.daylight,environment.cloud_cover,
             environment.wetness,environment.rain_intensity);
+    if(atmosphere_location_>=0)
+        glUniform4f(atmosphere_location_,environment.wind_direction_x,
+            environment.wind_direction_z,environment.wind_speed_mps,environment.cloud_drift);
     if(fog_density_location_>=0)
         glUniform1f(fog_density_location_,environment.fog_density*0.14f);
     if(local_lights_location_>=0){
