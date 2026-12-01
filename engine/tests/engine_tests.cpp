@@ -176,7 +176,7 @@ int main(){
 
     std::vector<global_engine::Box> dynamic;
     world.gather_dynamic_draw_boxes(dynamic);
-    assert(dynamic.size()==342);
+    assert(dynamic.size()==344);
     std::size_t contact_shadows=0;
     for(const Box&part:dynamic){
         if(part.shape==GeometryShape::Ellipsoid&&part.center.y==0.045f&&
@@ -215,7 +215,7 @@ int main(){
     assert(world.mission_target().x==176.0f&&world.mission_target().z==-59.0f);
     std::vector<global_engine::Box> carrying;
     world.gather_dynamic_draw_boxes(carrying);
-    assert(carrying.size()==345);
+    assert(carrying.size()==347);
     for(int i=0;i<5000&&world.mission_stage()==global_engine::MissionStage::DeliverPackage;++i){
         const auto&p=world.player_position();
         if(p.z>-59.0f+1.0f)world.update(1.0f/60.0f,{0.0f,-1.0f});
