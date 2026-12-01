@@ -28,6 +28,7 @@ struct AudioFeedback {
     SLAndroidSimpleBufferQueueItf queue{nullptr};
     std::vector<SLint16> samples;
     std::atomic<bool> busy{false};
+    std::uint32_t audio_seed{0x8f31a2d5U};
 
     static void queue_callback(SLAndroidSimpleBufferQueueItf,void* context){
         static_cast<AudioFeedback*>(context)->busy.store(false);
@@ -62,7 +63,8 @@ struct AudioFeedback {
         constexpr float two_pi=6.28318530718f;
         float phase=0.0f,filtered_noise=0.0f;
         constexpr float notes[4]={523.25f,659.25f,783.99f,1046.50f};
-        std::uint32_t noise_state=0x8f31a2d5U;
+        std::uint32_t noise_state=audio_seed;
+        audio_seed=audio_seed*1664525U+1013904223U;
         for(int i=0;i<frames;++i){
             const float t=static_cast<float>(i)/44100.0f;
             const float progress=static_cast<float>(i)/static_cast<float>(frames);
@@ -148,7 +150,7 @@ struct State {
     EGLContext context{EGL_NO_CONTEXT}; int width{1},height{1};
     bool ready{false};
     bool cinematic_camera_active{false};
-    float step_elapsed{0.0f},ambience_elapsed{0.0f},last_lightning{0.0f};
+    float step_elapsed{0.0f},ambience_elapsed{0.0f},last_thunder{0.0f};
     int joystick_pointer{-1};
     std::unordered_map<int,Touch> touches;
     std::chrono::steady_clock::time_point last;
@@ -385,9 +387,9 @@ extern "C" void android_main(android_app* app) {
             }
             const EnvironmentState& climate=s.world.environment();
             s.ambience_elapsed+=dt;
-            if(s.last_lightning<0.45f&&climate.lightning_flash>=0.45f)
+            if(s.last_thunder<0.20f&&climate.thunder_intensity>=0.20f)
                 s.audio.play(5);
-            s.last_lightning=climate.lightning_flash;
+            s.last_thunder=climate.thunder_intensity;
             if(s.ambience_elapsed>=4.0f){
                 s.audio.play(4,static_cast<int>(climate.weather));
                 s.ambience_elapsed=0.0f;
