@@ -25,6 +25,18 @@ struct Box {
 struct InputState { float move_x{0.0f}, move_z{0.0f}; };
 
 enum class MissionState : std::uint8_t { InProgress, Completed };
+enum class WeatherKind : std::uint8_t { Clear, Cloudy, Rain, Storm, Fog };
+enum class NpcActivity : std::uint8_t { Commuting, Working, Resting, Socializing, Sheltering };
+
+struct EnvironmentState {
+    float time_of_day_hours{8.0f};
+    float daylight{0.866f};
+    float cloud_cover{0.0f};
+    float rain_intensity{0.0f};
+    float fog_density{0.0045f};
+    float wetness{0.0f};
+    WeatherKind weather{WeatherKind::Clear};
+};
 enum class MissionStage : std::uint8_t { FindVehicle, DeliverPackage, DeliveryAftermath, MeetMara, RecoverEvidence, ReachSafehouse, ReachMarket, Completed };
 
 struct WorldChunk {
@@ -66,7 +78,12 @@ public:
     std::uint8_t story_beat() const noexcept { return story_beat_; }
     const char* story_caption() const noexcept;
     const char* mission_instruction() const noexcept;
+    const EnvironmentState& environment() const noexcept { return environment_; }
+    const char* weather_name() const noexcept;
     std::size_t ambient_npc_count() const noexcept { return ambient_npcs_.size(); }
+    NpcActivity ambient_npc_activity(std::size_t index) const noexcept {
+        return ambient_npcs_[index % ambient_npcs_.size()].activity;
+    }
     const Vec3& ambient_npc_position(std::size_t index) const noexcept {
         return ambient_npcs_[index % ambient_npcs_.size()].position;
     }
@@ -88,9 +105,12 @@ private:
         Vec3 position{}, route_start{}, route_end{}, facing{0.0f,0.0f,1.0f};
         float speed{1.15f}, animation_phase{0.0f}, pause_timer{0.0f};
         int direction{1};
-        bool walking{true}, watching{false};
+        NpcActivity activity{NpcActivity::Commuting};
+        float routine_pause{0.0f};
+        bool walking{true}, watching{false}, sheltering{false};
     };
     void initialize_ambient_npcs() noexcept;
+    void update_environment(float delta_seconds) noexcept;
     void update_ambient_npcs(float delta_seconds) noexcept;
     struct TrafficVehicle {
         Vec3 position{}, route_start{}, route_end{}, forward{0.0f,0.0f,1.0f};
@@ -119,6 +139,9 @@ private:
     MissionStage mission_stage_{MissionStage::FindVehicle};
     bool package_delivered_{false};
     float npc_elapsed_{0.0f};
+    EnvironmentState environment_{};
+    float weather_timer_{0.0f};
+    std::size_t weather_sequence_{0};
     std::array<AmbientNpc,5> ambient_npcs_{};
     std::array<TrafficVehicle,4> traffic_vehicles_{};
     Vec3 traffic_anchor_position_{};
