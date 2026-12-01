@@ -77,7 +77,6 @@ int main(){
         const std::size_t total_gpu_vertices=static_gpu_vertices+dynamic_vertices+agents.size()*36U;
         peak_gpu_vertices=std::max(peak_gpu_vertices,total_gpu_vertices);
         assert(s.active_chunks<=25);
-        if(s.resident_boxes>=19000)std::cerr<<"resident boxes debug: "<<s.resident_boxes<<" at x="<<player_position.x<<" z="<<player_position.z<<"\\n";
         assert(s.resident_boxes<19000);
         assert(!world.player_intersects_building());
     }
