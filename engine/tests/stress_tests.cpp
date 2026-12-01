@@ -96,6 +96,8 @@ int main(){
     const std::size_t active_vbo_bytes=peak_gpu_vertices*bytes_per_vertex;
     const std::size_t shadow_depth_bytes=shadow_map_size*shadow_map_size*4U;
     const std::size_t estimated_gpu_bytes=active_vbo_bytes+shadow_depth_bytes;
+    std::cerr<<"Measured stress scene VBO: "<<(active_vbo_bytes/(1024.0*1024.0))
+        <<" MiB; scene plus shadow: "<<(estimated_gpu_bytes/(1024.0*1024.0))<<" MiB\\n";
     assert(active_vbo_bytes<32U*1024U*1024U);
     assert(estimated_gpu_bytes<48U*1024U*1024U);
     assert(world.building_count()<=100);
