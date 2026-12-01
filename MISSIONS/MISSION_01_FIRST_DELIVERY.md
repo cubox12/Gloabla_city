@@ -27,7 +27,7 @@ Nico debe llegar al almacén del sector industrial, en **(288, -192)**, y recupe
 
 ## Misión 4 — El refugio
 
-El destino final está en la zona residencial del sur, en **(128, 256)**. Nico debe llegar a la entrada marcada. La escena termina con la respuesta de Mara: el refugio es seguro, al menos por ahora.
+El refugio está en la zona residencial del sur, en **(128, 256)**. Nico debe llegar a la entrada marcada. Mara confirma que podrán esconderse allí, pero revela que falta recuperar un transmisor en el mercado antes de desaparecer de la ciudad.
 
 ## Misión 5 — Señal en el mercado
 
