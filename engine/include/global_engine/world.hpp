@@ -28,6 +28,7 @@ enum class MissionState : std::uint8_t { InProgress, Completed };
 enum class WeatherKind : std::uint8_t { Clear, Cloudy, Rain, Storm, Fog };
 enum class NpcActivity : std::uint8_t { Commuting, Working, Resting, Socializing, Sheltering, Shopping };
 enum class InteriorKind : std::uint8_t { Home, Shop, Workplace };
+enum class NpcFocus : std::uint8_t { None, Player, Home, Work, Shop, Weather, Traffic, Peer, Count };
 
 struct BuildingInterior {
     Vec3 center{};
@@ -46,6 +47,15 @@ struct EnvironmentState {
     float fog_density{0.0045f};
     float wetness{0.0f};
     float lightning_flash{0.0f};
+    float thunder_intensity{0.0f};
+    float wind_direction_x{0.0f}, wind_direction_z{1.0f};
+    float wind_speed_mps{1.8f};
+    float rain_gust{0.0f};
+    float humidity{0.42f};
+    float temperature_c{24.0f};
+    float visibility_m{1200.0f};
+    float sun_azimuth_radians{0.0f};
+    float cloud_drift{0.0f};
     WeatherKind weather{WeatherKind::Clear};
 };
 enum class MissionStage : std::uint8_t { FindVehicle, DeliverPackage, DeliveryAftermath, MeetMara, RecoverEvidence, ReachSafehouse, ReachMarket, Completed };
@@ -85,6 +95,10 @@ public:
     bool player_intersects_building() const noexcept;
     bool player_inside_interior() const noexcept;
     std::size_t interior_count() const noexcept;
+    bool has_player_home() const noexcept { return has_player_home_; }
+    const BuildingInterior& player_home() const noexcept { return player_home_; }
+    bool cinematic_active() const noexcept { return intro_elapsed_ < 9.0f; }
+    float cinematic_time() const noexcept { return intro_elapsed_; }
     MissionState mission_state() const noexcept { return mission_state_; }
     MissionStage mission_stage() const noexcept { return mission_stage_; }
     bool mission_completed() const noexcept { return mission_state_ == MissionState::Completed; }
@@ -111,6 +125,21 @@ public:
     bool ambient_npc_watching_player(std::size_t index) const noexcept {
         return ambient_npcs_[index % ambient_npcs_.size()].watching;
     }
+    NpcFocus ambient_npc_focus(std::size_t index) const noexcept {
+        return ambient_npcs_[index % ambient_npcs_.size()].focus;
+    }
+    std::uint16_t ambient_npc_memory(std::size_t index,NpcFocus focus) const noexcept {
+        const std::size_t slot=static_cast<std::size_t>(focus);
+        return slot<static_cast<std::size_t>(NpcFocus::Count)?
+            ambient_npcs_[index % ambient_npcs_.size()].memory_observations[slot]:0U;
+    }
+    float ambient_npc_player_affinity(std::size_t index) const noexcept {
+        return ambient_npcs_[index % ambient_npcs_.size()].player_affinity;
+    }
+    float ambient_npc_relationship(std::size_t first,std::size_t second) const noexcept {
+        const std::size_t a=first%ambient_npcs_.size(),b=second%ambient_npcs_.size();
+        return ambient_npcs_[a].relationships[b];
+    }
     std::size_t traffic_vehicle_count() const noexcept { return traffic_vehicles_.size(); }
     const Vec3& traffic_vehicle_position(std::size_t index) const noexcept {
         return traffic_vehicles_[index % traffic_vehicles_.size()].position;
@@ -132,10 +161,15 @@ private:
         std::vector<Vec3> nav_points;
         std::size_t nav_count{0},nav_index{0},building_visits{0};
         bool has_home{false},has_workplace{false},has_shop{false};
+        NpcFocus focus{NpcFocus::None};
+        std::array<std::uint16_t,static_cast<std::size_t>(NpcFocus::Count)> memory_observations{};
+        std::array<float,8> relationships{};
+        float player_affinity{0.0f},memory_cooldown{0.0f};
         bool inside_building{false},exiting_building{false},routine_initialized{false};
         bool walking{true}, watching{false}, sheltering{false};
     };
     void initialize_ambient_npcs() noexcept;
+    void assign_player_home() noexcept;
     void update_environment(float delta_seconds) noexcept;
     void update_ambient_npcs(float delta_seconds) noexcept;
     struct TrafficVehicle {
@@ -165,6 +199,9 @@ private:
     MissionStage mission_stage_{MissionStage::FindVehicle};
     bool package_delivered_{false};
     float npc_elapsed_{0.0f};
+    float intro_elapsed_{0.0f};
+    BuildingInterior player_home_{};
+    bool has_player_home_{false};
     EnvironmentState environment_{};
     float weather_timer_{0.0f};
     std::size_t weather_sequence_{0};
