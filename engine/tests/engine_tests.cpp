@@ -46,6 +46,7 @@ int main(){
     CityWorld world;
     assert(world.streaming_stats().active_chunks==25);
     assert(world.building_count()==100);
+    for(const WorldChunk& chunk:world.active_chunks())assert(chunk.district_style==0);
     assert(world.static_box_count()>1000);
     assert(world.story_beat()==0);
     assert(std::string(world.story_caption()).find("NICO:")==0);
@@ -208,26 +209,79 @@ int main(){
     std::vector<global_engine::Box> carrying;
     world.gather_dynamic_draw_boxes(carrying);
     assert(carrying.size()==343);
-    for(int i=0;i<5000&&!world.mission_completed();++i){
+    for(int i=0;i<5000&&world.mission_stage()==global_engine::MissionStage::DeliverPackage;++i){
         const auto&p=world.player_position();
         if(p.z>-59.0f+1.0f)world.update(1.0f/60.0f,{0.0f,-1.0f});
         else world.update(1.0f/60.0f,{1.0f,0.0f});
     }
-    assert(world.mission_completed());
-    assert(world.mission_stage()==global_engine::MissionStage::Completed);
+    assert(world.mission_stage()==global_engine::MissionStage::DeliveryAftermath);
+    assert(!world.mission_completed());
     assert(world.story_beat()==5);
+    assert(world.mission_target().x==176.0f&&world.mission_target().z==-59.0f);
     for(int i=0;i<230;++i)world.update(1.0f/60.0f,{0,0});
     assert(world.story_beat()==6);
     for(int i=0;i<230;++i)world.update(1.0f/60.0f,{0,0});
     assert(world.story_beat()==7);
     for(int i=0;i<230;++i)world.update(1.0f/60.0f,{0,0});
     assert(world.story_beat()==8);
+    for(int i=0;i<230;++i)world.update(1.0f/60.0f,{0,0});
+    assert(world.story_beat()==9);
+    assert(world.mission_stage()==global_engine::MissionStage::MeetMara);
+    assert(world.mission_target().x==-256.0f&&world.mission_target().z==-96.0f);
+    bool found_old_quarter=false;
+    for(const WorldChunk& chunk:world.active_chunks())
+        found_old_quarter=found_old_quarter||(chunk.x==-4&&chunk.z==-2&&chunk.district_style==2);
+    assert(found_old_quarter);
+
+    auto walk_axis=[&](bool along_x,float destination){
+        for(int step=0;step<20000;++step){
+            const Vec3& p=world.player_position();
+            const float value=along_x?p.x:p.z;
+            const float delta=destination-value;
+            if(std::abs(delta)<=1.35f)break;
+            const float direction=delta>0.0f?1.0f:-1.0f;
+            world.update(1.0f/60.0f,along_x?InputState{direction,0.0f}:InputState{0.0f,direction});
+        }
+        // Let velocity settle before turning at an intersection.
+        for(int step=0;step<30;++step)world.update(1.0f/60.0f,{0,0});
+    };
+    // Follow the road grid: west to the old quarter, then east into the warehouse district.
+    walk_axis(false,-64.0f);
+    walk_axis(true,-256.0f);
+    walk_axis(false,-96.0f);
+    assert(world.mission_stage()==global_engine::MissionStage::RecoverEvidence);
+    assert(world.story_beat()==10);
+    assert(world.mission_target().x==256.0f&&world.mission_target().z==-192.0f);
+    bool found_industrial=false;
+    for(const WorldChunk& chunk:world.active_chunks())
+        found_industrial=found_industrial||(chunk.x==4&&chunk.z==-3&&chunk.district_style==1);
+    assert(found_industrial);
+    for(int i=0;i<230;++i)world.update(1.0f/60.0f,{0,0});
+    assert(world.story_beat()==11);
+    walk_axis(true,256.0f);
+    walk_axis(false,-192.0f);
+    assert(world.mission_stage()==global_engine::MissionStage::ReachSafehouse);
+    assert(world.story_beat()==12);
+    assert(world.mission_target().x==128.0f&&world.mission_target().z==256.0f);
+    for(int i=0;i<230;++i)world.update(1.0f/60.0f,{0,0});
+    assert(world.story_beat()==13);
+    walk_axis(false,256.0f);
+    walk_axis(true,128.0f);
+    assert(world.mission_completed());
+    assert(world.mission_stage()==global_engine::MissionStage::Completed);
+    assert(world.story_beat()==14);
+    bool found_residential=false;
+    for(const WorldChunk& chunk:world.active_chunks())
+        found_residential=found_residential||(chunk.x==2&&chunk.z==4&&chunk.district_style==3);
+    assert(found_residential);
     assert(world.mission_distance()<=4.25f);
     assert(!world.player_intersects_building());
 
     std::vector<global_engine::Box> all;
     world.gather_draw_boxes(all);
-    assert(all.size()==world.static_box_count()+343);
+    std::vector<global_engine::Box> final_dynamic;
+    world.gather_dynamic_draw_boxes(final_dynamic);
+    assert(all.size()==world.static_box_count()+final_dynamic.size());
     std::cout<<"GLOBAL ENGINE CORE: PASS chunks="<<world.streaming_stats().active_chunks
         <<" buildings="<<world.building_count()<<" resident_boxes="<<world.static_box_count()
         <<" mission=delivered dynamic_boxes="<<dynamic.size()<<'\n';
