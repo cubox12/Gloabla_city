@@ -689,9 +689,12 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
         }else if(stage==5){
             draw_text("LLEGA AL REFUGIO",27,51,white);
             draw_text(distance_line,27,78,white);
+        }else if(stage==6){
+            draw_text("BUSCA EL TRANSMISOR",27,51,white);
+            draw_text(distance_line,27,78,white);
         }else{
             draw_text("CAPITULO 01 COMPLETADO",27,51,white);
-            draw_text("LA SIGUIENTE RUTA ESPERA",27,78,white);
+            draw_text("RUTA TERMINADA",27,78,white);
         }
         draw_text(world.story_caption(),27,105,muted);
         draw_text(world.mission_instruction(),27,132,white);
