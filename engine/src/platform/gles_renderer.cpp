@@ -542,7 +542,7 @@ bool GlesRenderer::initialize(){
     glGenBuffers(1,&hud_vertex_buffer_);
     glGenBuffers(1,&control_vertex_buffer_);
     gpu_chunks_.reserve(25U);
-    dynamic_boxes_.reserve(400U);
+    dynamic_boxes_.reserve(480U);
 
     if(shadow_program_&&shadow_mvp_location_>=0&&light_mvp_location_>=0&&
        shadow_map_location_>=0&&shadows_enabled_location_>=0){
