@@ -49,6 +49,12 @@ HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensi
             pose.right_arm_swing=-pose.left_arm_swing;
             pose.body_bob=0.012f*std::sin(phase*0.22f);
             break;
+        case AnimationClip::Talk:
+            pose.left_arm_swing=0.065f*std::sin(phase*2.0f+0.4f);
+            pose.right_arm_swing=0.075f+0.095f*std::sin(phase*1.7f+0.8f);
+            pose.torso_lean=0.025f+0.025f*std::sin(phase*1.25f);
+            pose.body_bob=0.006f*std::sin(phase*2.5f);
+            break;
         default:
             pose.left_arm_swing=0.012f*std::sin(phase*0.8f);
             pose.right_arm_swing=-pose.left_arm_swing;
