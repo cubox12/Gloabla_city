@@ -47,7 +47,6 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
                       float body_height=1.0f,float body_width=1.0f,AnimationClip clip=AnimationClip::Walk) {
     const std::size_t first_part=out.size();
     const Color shoes{0.055f,0.062f,0.072f,1.0f};
-    const float amount=std::max(0.0f,std::min(1.0f,intensity));
     const float forward_length=std::sqrt(forward.x*forward.x+forward.z*forward.z);
     const Vec3 f=forward_length>1.0e-4f?
         Vec3{forward.x/forward_length,0.0f,forward.z/forward_length}:Vec3{0.0f,0.0f,-1.0f};
