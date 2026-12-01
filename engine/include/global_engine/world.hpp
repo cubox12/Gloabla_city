@@ -25,10 +25,11 @@ struct Box {
 struct InputState { float move_x{0.0f}, move_z{0.0f}; };
 
 enum class MissionState : std::uint8_t { InProgress, Completed };
-enum class MissionStage : std::uint8_t { FindVehicle, DeliverPackage, Completed };
+enum class MissionStage : std::uint8_t { FindVehicle, DeliverPackage, DeliveryAftermath, MeetMara, RecoverEvidence, ReachSafehouse, Completed };
 
 struct WorldChunk {
     int x{0}, z{0};
+    std::uint8_t district_style{0};
     float center_x{0.0f}, center_z{0.0f}, bounds_radius{48.0f};
     std::vector<Box> high_detail_boxes;
     std::vector<Box> low_detail_boxes;
@@ -116,6 +117,7 @@ private:
     float mission_distance_{96.0f};
     MissionState mission_state_{MissionState::InProgress};
     MissionStage mission_stage_{MissionStage::FindVehicle};
+    bool package_delivered_{false};
     float npc_elapsed_{0.0f};
     std::array<AmbientNpc,5> ambient_npcs_{};
     std::array<TrafficVehicle,4> traffic_vehicles_{};
