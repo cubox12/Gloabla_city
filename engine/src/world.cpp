@@ -273,6 +273,13 @@ void CityWorld::update_environment(float dt) noexcept {
     const float dry_loss=(1.0f-environment_.rain_intensity)*0.008f*dt;
     environment_.wetness=std::max(0.0f,std::min(1.0f,
         environment_.wetness+wet_gain-dry_loss));
+    environment_.lightning_flash=0.0f;
+    if(environment_.weather==WeatherKind::Storm){
+        const float pulse=std::fmod(weather_timer_,11.0f);
+        const float primary=std::max(0.0f,1.0f-std::abs(pulse-6.0f)/0.22f);
+        const float secondary=std::max(0.0f,1.0f-std::abs(pulse-6.42f)/0.13f);
+        environment_.lightning_flash=std::max(primary,secondary*0.58f);
+    }
 }
 
 WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
