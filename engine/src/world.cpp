@@ -1537,9 +1537,19 @@ const char* CityWorld::dialogue_caption() const noexcept {
         "PARECE QUE VA A LLOVER. BUSCA REFUGIO.",
         "QUE TAL, VECINO? VAS AL CENTRO?",
         "HOLA. SOLO TENGO QUE TERMINAR UN ENCARGO.",
-        "GRACIAS POR AVISAR. NOS VEMOS LUEGO."
+        "GRACIAS POR AVISAR. NOS VEMOS LUEGO.",
+        "EL AUTO AZUL SIGUE JUNTO AL TALLER.",
+        "NO PIERDAS DE VISTA EL PAQUETE. DEBE LLEGAR A TIEMPO.",
+        "MARA NO HA CONTESTADO LA RADIO. ALGO PASA.",
+        "SI VAS A VER A MARA, TEN CUIDADO.",
+        "ESCUCHE RUIDOS EXTRAÑOS CERCA DEL ALMACEN.",
+        "LLEVA ESA EVIDENCIA DIRECTO AL REFUGIO.",
+        "EN EL MERCADO TE ESPERA UNA RADIO.",
+        "SI, LO TENGO. GRACIAS POR AVISAR.",
+        "ENTENDIDO. SEGUIRE CON CUIDADO.",
+        "TODO ESTA TRANQUILO AHORA. GRACIAS."
     };
-    return dialogue_phase_==0U?"":lines[dialogue_line_id_%6U];
+    return dialogue_phase_==0U?"":lines[dialogue_line_id_%16U];
 }
 
 const char* CityWorld::mission_instruction() const noexcept {
@@ -1604,7 +1614,12 @@ void CityWorld::update(float delta,const InputState&input){
             if(dialogue_phase_==1U){
                 const AmbientNpc&speaker=ambient_npcs_[dialogue_npc_index_];
                 dialogue_phase_=2U;
-                dialogue_line_id_=speaker.curiosity>0.70f?5U:4U;
+                switch(mission_stage_){
+                    case MissionStage::FindVehicle:dialogue_line_id_=13U;break;
+                    case MissionStage::MeetMara:
+                    case MissionStage::RecoverEvidence:dialogue_line_id_=14U;break;
+                    default:dialogue_line_id_=15U;break;
+                }
                 voice_speaker_id_=8;
                 ++voice_event_id_;
                 dialogue_timer_=2.6f;
@@ -1632,10 +1647,21 @@ void CityWorld::update(float delta,const InputState&input){
             npc.facing={dx/distance,0.0f,dz/distance};
             dialogue_npc_index_=nearest;dialogue_phase_=1U;dialogue_timer_=2.4f;
             dialogue_cooldown_=26.0f;
-            if(environment_.rain_intensity>0.25f)dialogue_line_id_=2U;
-            else if(npc.sociability>0.70f)dialogue_line_id_=3U;
-            else if(npc.curiosity>0.70f)dialogue_line_id_=1U;
-            else dialogue_line_id_=0U;
+            switch(mission_stage_){
+                case MissionStage::FindVehicle:dialogue_line_id_=6U;break;
+                case MissionStage::DeliverPackage:dialogue_line_id_=7U;break;
+                case MissionStage::DeliveryAftermath:dialogue_line_id_=8U;break;
+                case MissionStage::MeetMara:dialogue_line_id_=9U;break;
+                case MissionStage::RecoverEvidence:dialogue_line_id_=10U;break;
+                case MissionStage::ReachSafehouse:dialogue_line_id_=11U;break;
+                case MissionStage::ReachMarket:dialogue_line_id_=12U;break;
+                default:
+                    if(environment_.rain_intensity>0.25f)dialogue_line_id_=2U;
+                    else if(npc.sociability>0.70f)dialogue_line_id_=3U;
+                    else if(npc.curiosity>0.70f)dialogue_line_id_=1U;
+                    else dialogue_line_id_=0U;
+                    break;
+            }
             voice_speaker_id_=static_cast<int>(nearest);
             ++voice_event_id_;
         }
