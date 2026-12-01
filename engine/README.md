@@ -71,3 +71,13 @@ The world grid is finite and generated on demand. The renderer remains an origin
 - NPCs use a lightweight procedural bone-chain animation (upper/lower arms and legs, elbows/knees, wrists/ankles) rather than a true imported skeletal rig. The room navigation is waypoint-based on the sidewalk grid, not a general-purpose navmesh or city-wide A* solver.
 - Local point lights remain unshadowed beyond the existing sun shadow map; screen-space reflections and reflection probes are not yet implemented; wet-road reflections are wind-rippled sky-color approximations. Those remain separate renderer milestones, not effects that this pass claims to have completed.
 - Pedestrian facial detail uses a two-tier visual LOD: the closest agent keeps full close-up eye/ear detail, while the other seven retain compact low-poly facial features. The skeletal pose and body silhouette remain active on all eight.
+
+
+## City-life and mobile-performance pass
+- Pedestrians have individual curiosity, sociability, patience and caution profiles. These traits affect attention range, social distance, walking speed, player affinity and greetings.
+- The first nearby resident interaction is a two-turn exchange between an NPC and Nico. Android uses system TextToSpeech in Spanish (`es-MX` with Spanish fallback); availability and voice quality depend on installed speech data. Captions also appear in the HUD.
+- Character poses include a dedicated talking gesture. Current characters remain procedural articulated segments rather than weighted skeletal meshes.
+- The in-game day lasts 45 real minutes and weather fronts persist for several minutes; this is a gameplay timescale, not real-time 24-hour simulation.
+- Crosswalks align to the road grid, with deterministic manhole covers and asphalt repairs adding local variation.
+- GLES selects a GPU profile from renderer identity and texture limits. Older mobile GPUs use a 768px shadow map, shorter view/shadow ranges, tighter high-detail distance and fewer local lights; stronger hardware retains 1536px shadows.
+- Initial dynamic-geometry reserve is reduced to avoid holding several extra MiB when idle. Existing chunk LOD and frustum culling remain enabled.
