@@ -1478,6 +1478,7 @@ void CityWorld::update_crowd_pedestrians(float dt) noexcept {
         if(!ped.active)continue;
         if(ped.pause_timer>0.0f){
             ped.pause_timer=std::max(0.0f,ped.pause_timer-dt);
+            ped.animation_phase+=dt*0.72f;
             continue;
         }
         const Vec3&target=ped.direction>0?ped.route_end:ped.route_start;
