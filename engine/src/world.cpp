@@ -117,18 +117,12 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
         out.push_back(hair_cap);
         const Vec3 left_shoulder=p+right*(-0.26f)+Vec3{0,1.45f+pose.body_bob,0};
         const Vec3 right_shoulder=p+right*0.26f+Vec3{0,1.45f+pose.body_bob,0};
-        const Vec3 left_elbow=p+right*(-0.29f)+f*(pose.left_arm_swing*0.78f+pose.left_arm_bend*0.10f)+
-            Vec3{0,1.16f+pose.body_bob,0};
-        const Vec3 right_elbow=p+right*0.29f+f*(pose.right_arm_swing*0.78f+pose.right_arm_bend*0.10f)+
-            Vec3{0,1.16f+pose.body_bob,0};
-        const Vec3 left_wrist=p+right*(-0.30f)+f*(pose.left_arm_swing*1.45f+pose.left_arm_bend*0.28f)+
-            Vec3{0,0.91f+pose.body_bob+pose.left_arm_bend*0.10f,0};
-        const Vec3 right_wrist=p+right*0.30f+f*(pose.right_arm_swing*1.45f+pose.right_arm_bend*0.28f)+
-            Vec3{0,0.91f+pose.body_bob+pose.right_arm_bend*0.10f,0};
-        segment(left_shoulder,left_elbow,0.072f,shirt);
-        segment(left_elbow,left_wrist,0.062f,shirt);
-        segment(right_shoulder,right_elbow,0.072f,shirt);
-        segment(right_elbow,right_wrist,0.062f,shirt);
+        const Vec3 left_wrist=p+right*(-0.32f)+f*(pose.left_arm_swing*1.45f)+
+            Vec3{0,0.88f+pose.body_bob,0};
+        const Vec3 right_wrist=p+right*0.32f+f*(pose.right_arm_swing*1.45f)+
+            Vec3{0,0.88f+pose.body_bob,0};
+        segment(left_shoulder,left_wrist,0.072f,shirt);
+        segment(right_shoulder,right_wrist,0.072f,shirt);
         const Vec3 left_hip=p+right*(-0.12f-pose.pelvis_sway*0.12f)+f*(pose.left_hip_swing*0.18f)+
             Vec3{0,0.92f+pose.body_bob,0};
         const Vec3 right_hip=p+right*(0.12f-pose.pelvis_sway*0.12f)+f*(pose.right_hip_swing*0.18f)+

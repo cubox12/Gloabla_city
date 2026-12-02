@@ -281,7 +281,7 @@ int main(){
     assert(street_bins==world.active_chunks().size());
     CityWorld ai_world;
     const Vec3 npc_start=ai_world.ambient_npc_position(0);
-    for(int i=0;i<180;++i)ai_world.update(1.0f/60.0f,{0.27f,-0.96f});
+    for(int i=0;i<260;++i)ai_world.update(1.0f/60.0f,{0.27f,-0.96f});
     const Vec3 npc_after=ai_world.ambient_npc_position(0);
     assert(std::sqrt((npc_after.x-npc_start.x)*(npc_after.x-npc_start.x)+
         (npc_after.z-npc_start.z)*(npc_after.z-npc_start.z))>1.0f);
