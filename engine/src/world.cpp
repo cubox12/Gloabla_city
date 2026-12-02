@@ -1680,17 +1680,18 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
             Vec3 escape=npc.position+forward*(3.25f*dt);
             if(!collides_with_building(escape))npc.position=escape;
             else{
-                // If a wall blocks the direct escape, test both sides and several
-                // diagonal exits instead of freezing against one bad route vector.
+                // Look ahead far enough to find an actual open sidewalk exit. The
+                // current point can be inside the collision margin of a wall, so a
+                // tiny one-frame probe would incorrectly reject every direction.
                 const Vec3 side{-forward.z,0.0f,forward.x};
-                const Vec3 alternatives[7]={side,side*(-1.0f),forward*(-1.0f),
+                const Vec3 alternatives[8]={forward,side,side*(-1.0f),forward*(-1.0f),
                     (forward+side)*0.70710678f,(forward-side)*0.70710678f,
                     (forward*(-1.0f)+side)*0.70710678f,
                     (forward*(-1.0f)-side)*0.70710678f};
                 for(const Vec3&direction:alternatives){
-                    const Vec3 candidate=npc.position+direction*(2.4f*dt);
-                    if(!collides_with_building(candidate)){
-                        npc.position=candidate;break;
+                    const Vec3 clearance_probe=npc.position+direction*1.15f;
+                    if(!collides_with_building(clearance_probe)){
+                        npc.position=npc.position+direction*(2.4f*dt);break;
                     }
                 }
             }
