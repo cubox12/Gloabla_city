@@ -2,6 +2,7 @@
 #include "global_engine/navigation.hpp"
 #include "global_engine/animation.hpp"
 #include "global_engine/touch_controls.hpp"
+#include "global_engine/adaptive_quality.hpp"
 #include <cassert>
 #include <cmath>
 #include <iostream>
@@ -10,6 +11,25 @@
 
 int main(){
     using namespace global_engine;
+
+    // Ignore one-off stalls, lower quality on sustained slow frames, and restore
+    // it only after sustained headroom. These timings are deterministic inputs.
+    AdaptiveQualityController quality;
+    for(int i=0;i<60;++i)quality.record_frame_time(16.67f);
+    assert(quality.level()==0);
+    quality.record_frame_time(110.0f);
+    for(int i=0;i<24;++i)quality.record_frame_time(16.67f);
+    assert(quality.level()==0);
+    for(int i=0;i<480;++i)quality.record_frame_time(33.33f);
+    assert(quality.level()>=1&&quality.level()<=AdaptiveQualityController::kMaximumLevel);
+    const int degraded_level=quality.level();
+    assert(AdaptiveQualityController::resolution_scale(0)==1.0f);
+    assert(AdaptiveQualityController::resolution_scale(1)==0.90f);
+    assert(AdaptiveQualityController::resolution_scale(2)==0.80f);
+    assert(AdaptiveQualityController::resolution_scale(3)==0.70f);
+    for(int i=0;i<1500;++i)quality.record_frame_time(12.0f);
+    assert(quality.level()<degraded_level);
+    assert(quality.frames_per_second()>0.0f);
 
     // A route starting inside an enterable room must leave through its real door.
     const std::vector<NavigationObstacle> room_obstacles{{0.0f,10.0f,0.0f,10.0f,0}};

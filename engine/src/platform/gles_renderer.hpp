@@ -1,5 +1,6 @@
 #pragma once
 #include "global_engine/world.hpp"
+#include "global_engine/adaptive_quality.hpp"
 #include <GLES3/gl3.h>
 #include <cstddef>
 #include <cstdint>
@@ -17,6 +18,7 @@ public:
     bool initialize();
     void resize(int width,int height);
     void render(const CityWorld&world,const CameraState&camera);
+    void record_frame_time(float frame_ms) noexcept;
     void shutdown();
 private:
     struct GpuChunk {
@@ -25,9 +27,13 @@ private:
     };
     void upload_chunk(const WorldChunk&source,GpuChunk&target,bool high_detail);
     void draw_hud(const CityWorld&world,const CameraState&camera);
+    void apply_adaptive_quality() noexcept;
+    bool ensure_scene_target(int width,int height);
+    void destroy_scene_target() noexcept;
     GLuint program_{0},shadow_program_{0};
     GLuint dynamic_vertex_buffer_{0},hud_vertex_buffer_{0},control_vertex_buffer_{0};
     GLuint shadow_framebuffer_{0},shadow_depth_texture_{0};
+    GLuint scene_framebuffer_{0},scene_color_texture_{0},scene_depth_buffer_{0};
     GLint mvp_location_{-1},view_location_{-1},light_mvp_location_{-1};
     GLint lighting_location_{-1},camera_position_location_{-1};
     GLint sun_direction_location_{-1},sun_color_location_{-1},ambient_color_location_{-1};
@@ -39,13 +45,19 @@ private:
     int hud_cached_story_beat_{-1},hud_cached_minute_{-1},hud_cached_weather_{-1},hud_cached_cinematic_phase_{-1};
     int hud_cached_dialogue_event_{-1};
     int hud_cached_vehicle_speed_{-1},hud_cached_wanted_{-1},hud_cached_police_distance_{-1};
+    int hud_cached_fps_{-1},hud_cached_quality_level_{-1},hud_cached_resolution_percent_{-1};
     bool hud_cached_in_vehicle_{false},hud_cached_police_{false};
     int hud_cached_combat_hits_{-1};
     bool hud_cached_arrest_{false};
     std::uint32_t hud_cached_prompt_hash_{0};
     GLsizei shadow_map_size_{1536};
     float render_distance_{205.0f},shadow_distance_{145.0f},high_detail_distance_{105.0f};
-    std::size_t local_light_limit_{8U};
+    float base_render_distance_{205.0f},base_shadow_distance_{145.0f},base_high_detail_distance_{105.0f};
+    std::size_t local_light_limit_{8U},base_local_light_limit_{8U};
+    bool adaptive_shadows_enabled_{true},scene_scaling_supported_{true};
+    int scene_target_width_{0},scene_target_height_{0};
+    float current_render_scale_{1.0f};
+    AdaptiveQualityController adaptive_quality_{};
     bool hud_cached_complete_{false};
     GLsizei hud_vertex_count_{0};
     std::vector<GpuChunk> gpu_chunks_;

@@ -105,3 +105,17 @@ Limitaciones: el dialogo sigue siendo corto y guionizado, no una conversacion li
 - La interfaz táctil adapta el tamaño y la posición de los botones al tamaño de pantalla; acción e impacto ya tienen zonas independientes. El joystick mantiene zona muerta y movimiento limitado.
 - La escena mantiene geometría procedural low-poly, LOD por distancia, oclusión por frustum, VBO dinámicos reutilizados y un máximo de 25 chunks residentes; los cambios visuales agregan destellos y distintivos de patrulla de coste bajo.
 - La ventana de streaming se conserva en 25 chunks; la ciudad no mantiene todo el mapa cargado en memoria.
+
+
+## Adaptive frame pacing and dynamic resolution
+
+The native runtime measures each presented frame from the start of the game update through eglSwapBuffers. It exposes a smoothed FPS estimate in the HUD and feeds frame time into a hysteretic quality controller. This is an end-to-end frame-pacing measurement, not a GPU timer-query measurement.
+
+- Startup warm-up: the first 60 frames are ignored for adaptation.
+- Downshift: when smoothed frame time stays above 18.8 ms for 1.4 seconds, quality drops one tier.
+- Recovery: quality rises one tier only after smoothed frame time stays below 14.2 ms for 8 seconds.
+- Cooldowns prevent rapid oscillation. A single long frame cannot immediately change quality.
+- Resolution tiers: 100%, 90%, 80% and 70% of native render dimensions. The 3D scene is drawn into an OpenGL ES 3 framebuffer and linearly upscaled to the display; HUD and touch controls remain at native display resolution.
+- Lower tiers also shorten render and high-detail distances, reduce local lights, and disable directional shadows from tier 2 onward. The renderer falls back to native resolution if the offscreen target is unavailable, while retaining other quality reductions.
+
+The controller targets a 60 FPS frame budget. Real FPS, thermals and GPU behavior still need measurements on physical Android devices; the emulator smoke test validates the render path and dynamic-resolution framebuffer, not device performance.

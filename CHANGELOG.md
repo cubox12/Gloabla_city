@@ -1,3 +1,11 @@
+## Adaptive performance pass
+
+- Measures presented frame time around game update, GLES rendering and eglSwapBuffers; shows smoothed FPS and render resolution scale in the HUD.
+- Adds a 4-tier dynamic-resolution path (100/90/80/70%) using an OpenGL ES 3 offscreen framebuffer and linear upscale; UI remains at native display resolution.
+- Uses sustained slow/fast windows and cooldowns to avoid quality oscillation from isolated frame spikes.
+- Automatically reduces view/detail distances and local lights, then disables directional shadows at lower tiers; falls back safely if the scene framebuffer is unsupported.
+- Adds deterministic core tests for spike rejection, downshift, recovery and resolution tiers.
+
 # Changelog
 
 ## GLOBAL CITY-BETA 0.1 — motor nativo experimental
