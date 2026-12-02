@@ -1283,7 +1283,8 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
 
 void CityWorld::reset(){
     player_position_={};player_velocity_={};player_facing_={0.0f,0.0f,-1.0f};
-    player_animation_phase_=0.0f;player_turn_amount_=0.0f;player_running_=false;
+    player_animation_phase_=0.0f;player_turn_amount_=0.0f;player_vertical_velocity_=0.0f;
+    player_land_timer_=0.0f;player_on_ground_=true;player_running_=false;
     npc_elapsed_=0.0f;intro_elapsed_=0.0f;
     player_action_timer_=0.0f;player_action_=PlayerAction::None;
     player_home_={};has_player_home_=false;
@@ -2405,6 +2406,18 @@ void CityWorld::update(float delta,const InputState&input){
     }
     police_arrest_feedback_timer_=std::max(0.0f,police_arrest_feedback_timer_-dt);
     update_environment(dt);
+    player_land_timer_=std::max(0.0f,player_land_timer_-dt);
+    if(player_vehicle_occupied_){
+        player_position_.y=0.0f;player_vertical_velocity_=0.0f;
+        player_on_ground_=true;player_land_timer_=0.0f;
+    }else if(!player_on_ground_){
+        player_vertical_velocity_-=kGravity*dt;
+        player_position_.y+=player_vertical_velocity_*dt;
+        if(player_position_.y<=0.0f){
+            player_position_.y=0.0f;player_vertical_velocity_=0.0f;
+            player_on_ground_=true;player_land_timer_=0.24f;
+        }
+    }
     if(player_action_timer_>0.0f){
         if(std::abs(input.move_x)+std::abs(input.move_z)>0.12f){
             player_action_timer_=0.0f;player_action_=PlayerAction::None;
@@ -2419,14 +2432,15 @@ void CityWorld::update(float delta,const InputState&input){
     float ix=cinematic_active()?0.0f:clamp_input(input.move_x);
     float iz=cinematic_active()?0.0f:clamp_input(input.move_z);
     const float len=std::sqrt(ix*ix+iz*iz);if(len>1.0f){ix/=len;iz/=len;}
-    const float target_speed=len>0.12f?(input.sprint?kRunSpeed:kWalkSpeed)*len:0.0f;
+    const float air_control=player_on_ground_?1.0f:0.62f;
+    const float target_speed=len>0.12f?(input.sprint?kRunSpeed:kWalkSpeed)*len*air_control:0.0f;
     const Vec3 desired_velocity=len>0.12f?Vec3{ix/len*target_speed,0.0f,iz/len*target_speed}:Vec3{};
     const Vec3 velocity_delta=desired_velocity-player_velocity_;
     const float delta_length=std::sqrt(velocity_delta.x*velocity_delta.x+velocity_delta.z*velocity_delta.z);
     const float current_speed=std::sqrt(player_velocity_.x*player_velocity_.x+player_velocity_.z*player_velocity_.z);
     const float velocity_dot=player_velocity_.x*desired_velocity.x+player_velocity_.z*desired_velocity.z;
     const bool braking=target_speed+0.05f<current_speed||(current_speed>0.20f&&velocity_dot<0.0f);
-    const float max_change=(braking?kBraking:kAcceleration)*dt;
+    const float max_change=(braking?kBraking:kAcceleration*(player_on_ground_?1.0f:0.48f))*dt;
     if(delta_length<=max_change||delta_length<1.0e-5f)player_velocity_=desired_velocity;
     else player_velocity_=player_velocity_+velocity_delta*(max_change/delta_length);
     if(player_vehicle_occupied_)update_player_vehicle(dt,{ix,iz});
