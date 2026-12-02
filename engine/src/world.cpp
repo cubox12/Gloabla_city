@@ -49,7 +49,7 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
                       Color hair={0.075f,0.065f,0.055f,1.0f},int outfit_style=0,
                       float body_height=1.0f,float body_width=1.0f,
                       AnimationClip clip=AnimationClip::Walk,bool low_detail_mesh=false,
-                      float turn_amount=0.0f) {
+                      float turn_amount=0.0f,bool protagonist=false,float run_blend=-1.0f) {
     const std::size_t first_part=out.size();
     const Color shoes{0.055f,0.062f,0.072f,1.0f};
     const float forward_length=std::sqrt(forward.x*forward.x+forward.z*forward.z);
