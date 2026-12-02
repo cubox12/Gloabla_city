@@ -383,7 +383,68 @@ constexpr std::uint8_t kFont[36][7]={
 };
 } // namespace
 
+void GlesRenderer::apply_adaptive_quality() noexcept {
+    const int level=adaptive_quality_.level();
+    constexpr float render_scales[4]={1.0f,0.92f,0.80f,0.68f};
+    constexpr float detail_scales[4]={1.0f,0.90f,0.76f,0.60f};
+    constexpr float shadow_scales[4]={1.0f,0.72f,0.0f,0.0f};
+    constexpr std::size_t light_limits[4]={8U,6U,4U,2U};
+    render_distance_=base_render_distance_*render_scales[level];
+    high_detail_distance_=base_high_detail_distance_*detail_scales[level];
+    shadow_distance_=base_shadow_distance_*shadow_scales[level];
+    local_light_limit_=std::min(base_local_light_limit_,light_limits[level]);
+    adaptive_shadows_enabled_=level<2;
+}
+void GlesRenderer::record_frame_time(float frame_ms) noexcept {
+    if(adaptive_quality_.record_frame_time(frame_ms))apply_adaptive_quality();
+}
+void GlesRenderer::destroy_scene_target() noexcept {
+    if(scene_framebuffer_)glDeleteFramebuffers(1,&scene_framebuffer_);
+    if(scene_color_texture_)glDeleteTextures(1,&scene_color_texture_);
+    if(scene_depth_buffer_)glDeleteRenderbuffers(1,&scene_depth_buffer_);
+    scene_framebuffer_=0;scene_color_texture_=0;scene_depth_buffer_=0;
+    scene_target_width_=0;scene_target_height_=0;
+}
+bool GlesRenderer::ensure_scene_target(int width,int height) {
+    if(!scene_scaling_supported_)return false;
+    if(scene_framebuffer_&&scene_target_width_==width&&scene_target_height_==height)
+        return true;
+    destroy_scene_target();
+    glGenTextures(1,&scene_color_texture_);
+    glBindTexture(GL_TEXTURE_2D,scene_color_texture_);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,width,height,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+    glGenRenderbuffers(1,&scene_depth_buffer_);
+    glBindRenderbuffer(GL_RENDERBUFFER,scene_depth_buffer_);
+    glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH_COMPONENT16,width,height);
+    glGenFramebuffers(1,&scene_framebuffer_);
+    glBindFramebuffer(GL_FRAMEBUFFER,scene_framebuffer_);
+    glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,scene_color_texture_,0);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,scene_depth_buffer_);
+    const GLenum status=glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    glBindFramebuffer(GL_FRAMEBUFFER,0);
+    glBindTexture(GL_TEXTURE_2D,0);
+    glBindRenderbuffer(GL_RENDERBUFFER,0);
+    if(status!=GL_FRAMEBUFFER_COMPLETE){
+        __android_log_print(ANDROID_LOG_WARN,"GlobalEngine",
+            "Dynamic-resolution target unavailable (status=0x%x); keeping native resolution",
+            static_cast<unsigned>(status));
+        destroy_scene_target();
+        scene_scaling_supported_=false;
+        return false;
+    }
+    scene_target_width_=width;scene_target_height_=height;
+    __android_log_print(ANDROID_LOG_INFO,"GlobalEngine","Dynamic-resolution target: %dx%d",width,height);
+    return true;
+}
+
 bool GlesRenderer::initialize(){
+    adaptive_quality_=AdaptiveQualityController{};
+    scene_scaling_supported_=true;
+    current_render_scale_=1.0f;
     const char* renderer_raw=reinterpret_cast<const char*>(glGetString(GL_RENDERER));
     std::string renderer_name=renderer_raw?renderer_raw:"unknown mobile GPU";
     std::transform(renderer_name.begin(),renderer_name.end(),renderer_name.begin(),
@@ -403,6 +464,11 @@ bool GlesRenderer::initialize(){
         shadow_map_size_=1536;render_distance_=205.0f;shadow_distance_=145.0f;
         high_detail_distance_=105.0f;local_light_limit_=8U;
     }
+    base_render_distance_=render_distance_;
+    base_shadow_distance_=shadow_distance_;
+    base_high_detail_distance_=high_detail_distance_;
+    base_local_light_limit_=local_light_limit_;
+    apply_adaptive_quality();
     __android_log_print(ANDROID_LOG_INFO,"GlobalEngine",
         "GPU profile: %s | shadow=%d | render=%.0fm | lights=%zu",
         renderer_name.c_str(),shadow_map_size_,render_distance_,local_light_limit_);
@@ -678,6 +744,7 @@ bool GlesRenderer::initialize(){
     return true;
 }
 void GlesRenderer::resize(int w,int h){
+    destroy_scene_target();
     width_=w>0?w:1;height_=h>0?h:1;glViewport(0,0,width_,height_);
     hud_cached_width_=0;hud_cached_height_=0;
 }
@@ -710,6 +777,10 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
     const bool in_vehicle=world.player_in_vehicle(),police=world.police_active();
     const bool arrested=world.police_arrested_recently();
     const int combat_hits=static_cast<int>(world.combat_hit_count());
+    const int measured_fps=static_cast<int>(adaptive_quality_.frames_per_second()+0.5f);
+    const int fps_bucket=measured_fps>0?((measured_fps+2)/5)*5:0;
+    const int quality_level=adaptive_quality_.level();
+    const int resolution_percent=static_cast<int>(current_render_scale_*100.0f+0.5f);
     const char* combat_status=world.combat_feedback();
     const char* prompt=world.interaction_prompt();
     std::uint32_t prompt_hash=2166136261U;
@@ -733,7 +804,9 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
        hud_cached_vehicle_speed_!=vehicle_speed||hud_cached_wanted_!=wanted||
        hud_cached_police_distance_!=police_distance||hud_cached_in_vehicle_!=in_vehicle||
        hud_cached_police_!=police||hud_cached_prompt_hash_!=prompt_hash||
-       hud_cached_combat_hits_!=combat_hits||hud_cached_arrest_!=arrested){
+       hud_cached_combat_hits_!=combat_hits||hud_cached_arrest_!=arrested||
+       hud_cached_fps_!=fps_bucket||hud_cached_quality_level_!=quality_level||
+       hud_cached_resolution_percent_!=resolution_percent){
         hud_vertices_.clear();
         hud_vertices_.reserve(36000);
         auto add_vertex=[&](float px,float py,const Color&color){
@@ -827,6 +900,12 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
                 *combat_status?Color{1.0f,0.76f,0.30f,1}:muted);
         }
         if(arrested)draw_text("POLICIA: TE HAN DETENIDO",27,267,Color{1.0f,0.55f,0.30f,1});
+        char performance_line[48]{};
+        std::snprintf(performance_line,sizeof(performance_line),"FPS %02d Q %d RES %03d",
+            fps_bucket,quality_level,resolution_percent);
+        const float performance_y=12.0f+panel_height+6.0f;
+        rect(12.0f,performance_y,190.0f,23.0f,{0.025f,0.055f,0.075f,0.88f});
+        draw_text(performance_line,20.0f,performance_y+7.0f,muted);
         hud_cached_width_=width_;hud_cached_height_=height_;
         hud_cached_distance_=distance;hud_cached_complete_=complete;hud_cached_stage_=stage;
         hud_cached_story_beat_=static_cast<int>(world.story_beat());
@@ -837,6 +916,8 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
         hud_cached_police_distance_=police_distance;hud_cached_in_vehicle_=in_vehicle;
         hud_cached_police_=police;
         hud_cached_combat_hits_=combat_hits;hud_cached_arrest_=arrested;
+        hud_cached_fps_=fps_bucket;hud_cached_quality_level_=quality_level;
+        hud_cached_resolution_percent_=resolution_percent;
         hud_cached_prompt_hash_=prompt_hash;
         hud_vertex_count_=static_cast<GLsizei>(hud_vertices_.size()/10U);
         glBindBuffer(GL_ARRAY_BUFFER,hud_vertex_buffer_);
@@ -981,6 +1062,23 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
 }
 void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
     if(!program_||!dynamic_vertex_buffer_||!hud_vertex_buffer_)return;
+    const float desired_scale=AdaptiveQualityController::resolution_scale(adaptive_quality_.level());
+    int render_width=width_,render_height=height_;
+    bool scene_target_active=false;
+    if(desired_scale<0.999f&&scene_scaling_supported_){
+        render_width=std::max(2,static_cast<int>(static_cast<float>(width_)*desired_scale))&~1;
+        render_height=std::max(2,static_cast<int>(static_cast<float>(height_)*desired_scale))&~1;
+        scene_target_active=ensure_scene_target(render_width,render_height);
+    }
+    if(scene_target_active){
+        glBindFramebuffer(GL_FRAMEBUFFER,scene_framebuffer_);
+        glViewport(0,0,render_width,render_height);
+        current_render_scale_=desired_scale;
+    }else{
+        glBindFramebuffer(GL_FRAMEBUFFER,0);
+        glViewport(0,0,width_,height_);
+        current_render_scale_=1.0f;
+    }
     const Vec3 player=world.player_position();
     const Vec3 target{player.x,1.0f,player.z};
     const float horizontal=camera.distance*std::cos(camera.pitch);
@@ -1079,7 +1177,7 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
     const Mat4 light_view=look_at(light_eye,target);
     const Mat4 light_projection=orthographic(-72.0f,72.0f,-72.0f,72.0f,1.0f,240.0f);
     const Mat4 light_mvp=multiply(light_projection,light_view);
-    const bool shadows_active=environment.daylight>0.10f&&shadow_framebuffer_!=0&&
+    const bool shadows_active=adaptive_shadows_enabled_&&environment.daylight>0.10f&&
         shadow_depth_texture_!=0&&shadow_program_!=0&&dynamic_vertex_buffer_!=0&&
         light_mvp_location_>=0&&shadow_atmosphere_location_>=0&&
         shadow_map_location_>=0&&shadows_enabled_location_>=0;
@@ -1136,8 +1234,8 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
             glDrawArrays(GL_TRIANGLES,0,dynamic_shadow_count);
         }
         glDisable(GL_POLYGON_OFFSET_FILL);
-        glBindFramebuffer(GL_FRAMEBUFFER,0);
-        glViewport(0,0,width_,height_);
+        glBindFramebuffer(GL_FRAMEBUFFER,scene_target_active?scene_framebuffer_:0);
+        glViewport(0,0,render_width,render_height);
         glEnable(GL_BLEND);
     }
 
@@ -1256,9 +1354,18 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
     attributes();
     const GLsizei dynamic_count=static_cast<GLsizei>(dynamic_vertices_.size()/10U);
     if(dynamic_count>0)glDrawArrays(GL_TRIANGLES,0,dynamic_count);
+    if(scene_target_active){
+        glBindFramebuffer(GL_READ_FRAMEBUFFER,scene_framebuffer_);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
+        glBlitFramebuffer(0,0,render_width,render_height,0,0,width_,height_,
+            GL_COLOR_BUFFER_BIT,GL_LINEAR);
+        glBindFramebuffer(GL_FRAMEBUFFER,0);
+        glViewport(0,0,width_,height_);
+    }
     draw_hud(world,camera);
 }
 void GlesRenderer::shutdown(){
+    destroy_scene_target();
     for(GpuChunk&c:gpu_chunks_){
         if(c.high_buffer)glDeleteBuffers(1,&c.high_buffer);
         if(c.low_buffer)glDeleteBuffers(1,&c.low_buffer);
@@ -1283,5 +1390,8 @@ void GlesRenderer::shutdown(){
     control_vertices_.clear();dynamic_buffer_capacity_bytes_=0;hud_vertex_count_=0;
     hud_cached_width_=0;hud_cached_height_=0;hud_cached_distance_=-1;hud_cached_stage_=-1;
     hud_cached_minute_=-1;hud_cached_weather_=-1;
+    hud_cached_fps_=-1;hud_cached_quality_level_=-1;hud_cached_resolution_percent_=-1;
+    scene_scaling_supported_=true;current_render_scale_=1.0f;
+    adaptive_quality_=AdaptiveQualityController{};
 }
 } // namespace global_engine::platform

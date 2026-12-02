@@ -406,7 +406,8 @@ extern "C" void android_main(android_app* app) {
             if(app->destroyRequested){destroy_egl(s);return;}
         }
         if(s.ready&&s.display!=EGL_NO_DISPLAY){
-            const auto now=std::chrono::steady_clock::now();
+            const auto frame_begin=std::chrono::steady_clock::now();
+            const auto now=frame_begin;
             const float dt=std::max(0.0f,std::min(0.05f,std::chrono::duration<float>(now-s.last).count()));s.last=now;
             const MissionStage previous_stage=s.world.mission_stage();
             const WorldMovement movement=camera_relative_movement(
@@ -476,6 +477,9 @@ extern "C" void android_main(android_app* app) {
                     if(!init_egl(s,app->window))GE_LOG("EGL recovery failed");
                 }
             }
+            const float presented_frame_ms=std::chrono::duration<float,std::milli>(
+                std::chrono::steady_clock::now()-frame_begin).count();
+            s.renderer.record_frame_time(presented_frame_ms);
         } else {
             // Keep the native window visibly alive when shader/GPU initialization fails.
             // A black screen used to hide the actual initialization error from users.
