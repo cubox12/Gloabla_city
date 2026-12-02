@@ -34,6 +34,15 @@ int main(){
     assert(quality.level()<degraded_level);
     assert(quality.frames_per_second()>0.0f);
 
+    // A stable 60 Hz frame cadence must be allowed to recover every quality tier.
+    AdaptiveQualityController sixty_hz;
+    for(int i=0;i<60;++i)sixty_hz.record_frame_time(16.67f);
+    for(int i=0;i<300;++i)sixty_hz.record_frame_time(28.0f);
+    const int sixty_hz_degraded=sixty_hz.level();
+    assert(sixty_hz_degraded>0);
+    for(int i=0;i<2400;++i)sixty_hz.record_frame_time(16.67f);
+    assert(sixty_hz.level()<sixty_hz_degraded);
+
     // A route starting inside an enterable room must leave through its real door.
     const std::vector<NavigationObstacle> room_obstacles{{0.0f,10.0f,0.0f,10.0f,0}};
     const std::vector<NavigationPortal> room_portals{{5.0f,0.0f,1.45f}};
@@ -489,7 +498,8 @@ int main(){
     assert(world.mission_target().x==176.0f&&world.mission_target().z==-59.0f);
     std::vector<global_engine::Box> carrying;
     world.gather_dynamic_draw_boxes(carrying);
-    assert(carrying.size()>400&&carrying.size()<900);
+    // Distant pedestrians use compact meshes; the player and nearby actors remain.
+    assert(carrying.size()>200&&carrying.size()<900);
     for(int i=0;i<5000&&world.mission_stage()==global_engine::MissionStage::DeliverPackage;++i){
         const auto&p=world.player_position();
         if(p.z>-59.0f+1.0f)world.update(1.0f/60.0f,{0.0f,-1.0f});

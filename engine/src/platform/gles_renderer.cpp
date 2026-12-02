@@ -631,12 +631,12 @@ bool GlesRenderer::initialize(){
     // Optional full-screen reconstruction pass. If a mobile driver rejects it,
     // the renderer retains the ordinary GLES linear blit as a safe fallback.
     static constexpr char upscale_vs[]=
-        "#version 300 es\\n"
+        "#version 300 es\n"
         "out vec2 vUV;"
         "void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));"
-        "vUV=p*0.5;gl_Position=vec4(p-1.0,0.0,1.0); }\\n";
+        "vUV=p;gl_Position=vec4(p*2.0-1.0,0.0,1.0); }\n";
     static constexpr char upscale_fs[]=
-        "#version 300 es\\nprecision highp float;in vec2 vUV;"
+        "#version 300 es\nprecision highp float;in vec2 vUV;"
         "uniform sampler2D uSceneTexture;uniform vec2 uTexelSize;uniform float uSharpness;"
         "out vec4 outColor;"
         "void main(){vec2 uv=clamp(vUV,uTexelSize*0.5,vec2(1.0)-uTexelSize*0.5);"
@@ -649,7 +649,7 @@ bool GlesRenderer::initialize(){
         "vec3 high=max(c,max(max(n,s),max(e,w)));"
         "vec3 sharpened=c+(c-(n+s+e+w)*0.25)*uSharpness;"
         "sharpened=clamp(sharpened,low-vec3(0.02),high+vec3(0.02));"
-        "outColor=vec4(sharpened,1.0);}\\n";
+        "outColor=vec4(sharpened,1.0);}\n";
     const GLuint upscale_v=compile(GL_VERTEX_SHADER,upscale_vs);
     const GLuint upscale_f=compile(GL_FRAGMENT_SHADER,upscale_fs);
     if(upscale_v&&upscale_f){
@@ -663,7 +663,7 @@ bool GlesRenderer::initialize(){
             if(upscale_linked!=GL_TRUE){
                 GLint log_size=0;
                 glGetProgramiv(upscale_program_,GL_INFO_LOG_LENGTH,&log_size);
-                std::string log(static_cast<std::size_t>(std::max(1,log_size)),'\\0');
+                std::string log(static_cast<std::size_t>(std::max(1,log_size)),'\0');
                 glGetProgramInfoLog(upscale_program_,log_size,nullptr,log.data());
                 __android_log_print(ANDROID_LOG_WARN,"GlobalEngine",
                     "Sharp upscale pass unavailable: %s",log.c_str());
