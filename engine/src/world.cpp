@@ -1684,10 +1684,14 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
                 // current point can be inside the collision margin of a wall, so a
                 // tiny one-frame probe would incorrectly reject every direction.
                 const Vec3 side{-forward.z,0.0f,forward.x};
-                const Vec3 alternatives[8]={forward,side,side*(-1.0f),forward*(-1.0f),
+                Vec3 route_axis=npc.route_end-npc.route_start;
+                const float route_length=std::sqrt(route_axis.x*route_axis.x+route_axis.z*route_axis.z);
+                if(route_length>1.0e-3f)route_axis=route_axis*(1.0f/route_length);
+                else route_axis=side;
+                const Vec3 alternatives[10]={forward,side,side*(-1.0f),forward*(-1.0f),
                     (forward+side)*0.70710678f,(forward-side)*0.70710678f,
                     (forward*(-1.0f)+side)*0.70710678f,
-                    (forward*(-1.0f)-side)*0.70710678f};
+                    (forward*(-1.0f)-side)*0.70710678f,route_axis,route_axis*(-1.0f)};
                 for(const Vec3&direction:alternatives){
                     const Vec3 clearance_probe=npc.position+direction*1.15f;
                     if(!collides_with_building(clearance_probe)){

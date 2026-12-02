@@ -521,7 +521,7 @@ int main(){
     // Reach the blue vehicle, collect the parcel, then follow the road to the delivery point.
     world.reset();
     for(int i=0;i<900&&world.mission_stage()==global_engine::MissionStage::FindVehicle;++i)
-        world.update(1.0f/60.0f,{1.0f,-0.0625f});
+        world.update(1.0f/60.0f,{1.0f,-0.0625f,true});
     assert(world.mission_stage()==global_engine::MissionStage::DeliverPackage);
     assert(world.story_beat()==2);
     assert(!world.mission_completed());
