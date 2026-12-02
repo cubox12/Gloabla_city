@@ -112,6 +112,10 @@ public:
     const EnvironmentState& environment() const noexcept { return environment_; }
     const char* weather_name() const noexcept;
     std::size_t ambient_npc_count() const noexcept { return ambient_npcs_.size(); }
+    std::size_t crowd_pedestrian_count() const noexcept { return crowd_pedestrians_.size(); }
+    const Vec3& crowd_pedestrian_position(std::size_t index) const noexcept {
+        return crowd_pedestrians_[index % crowd_pedestrians_.size()].position;
+    }
     bool ambient_npc_inside_building(std::size_t index) const noexcept {
         return ambient_npcs_[index % ambient_npcs_.size()].inside_building;
     }
@@ -222,9 +226,21 @@ private:
         bool walking{true}, watching{false}, sheltering{false};
     };
     void initialize_ambient_npcs() noexcept;
+    void initialize_crowd_pedestrians() noexcept;
+    void update_crowd_pedestrians(float delta_seconds) noexcept;
     void assign_player_home() noexcept;
     void update_environment(float delta_seconds) noexcept;
     void update_ambient_npcs(float delta_seconds) noexcept;
+    struct CrowdPedestrian {
+        Vec3 position{}, route_start{}, route_end{}, facing{0.0f,0.0f,1.0f};
+        Color shirt{0.18f,0.32f,0.42f,1},pants{0.16f,0.18f,0.20f,1};
+        Color skin{0.72f,0.52f,0.39f,1},hair{0.055f,0.045f,0.040f,1};
+        float speed{1.1f},animation_phase{0.0f},pause_timer{0.0f};
+        float body_height{1.0f},body_width{1.0f};
+        int direction{1};
+        std::uint8_t outfit_style{0};
+        bool active{false};
+    };
     struct TrafficVehicle {
         Vec3 position{}, route_start{}, route_end{}, forward{0.0f,0.0f,1.0f};
         Color color{0.70f,0.18f,0.12f,1.0f};
@@ -279,6 +295,7 @@ private:
     float weather_timer_{0.0f};
     std::size_t weather_sequence_{0};
     std::array<AmbientNpc,8> ambient_npcs_{};
+    std::array<CrowdPedestrian,24> crowd_pedestrians_{};
     std::array<TrafficVehicle,6> traffic_vehicles_{};
     Vec3 traffic_anchor_position_{};
     Vec3 npc_anchor_position_{};

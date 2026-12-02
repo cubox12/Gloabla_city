@@ -18,7 +18,7 @@ constexpr float kAcceleration=22.0f;
 constexpr int kChunkRadius=2;
 constexpr int kChunksPerAxis=96;
 constexpr float kMissionCompleteRadius=4.25f;
-constexpr std::size_t kDynamicBoxCount=640;
+constexpr std::size_t kDynamicBoxCount=1024;
 float clamp_input(float v) noexcept { return std::max(-1.0f,std::min(1.0f,v)); }
 bool overlap(float a0,float a1,float b0,float b1) noexcept { return a0<b1&&a1>b0; }
 std::uint32_t hash_cell(int x,int z,int salt) noexcept {
@@ -91,6 +91,7 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
         // a compact body/head and four low-cost cylinder limbs instead of face,
         // hair, hand, shoe and accessory meshes.
         const float body_yaw=std::atan2(f.x,f.z);
+        const float head_yaw=body_yaw+pose.head_yaw;
         out.push_back({{p.x,0.98f+pose.body_bob,p.z},
             {0.20f,0.13f,0.14f},pants,false});
         Box torso{{p.x+f.x*pose.torso_lean,1.29f+pose.body_bob,
@@ -100,7 +101,7 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
         out.push_back(torso);
         Box head{{p.x,1.77f+pose.body_bob,p.z},{0.13f,0.17f,0.12f},skin,false};
         head.shape=GeometryShape::SoftBox;
-        head.yaw=body_yaw;
+        head.yaw=head_yaw;
         out.push_back(head);
         Box hair_cap{{p.x-f.x*0.025f,1.91f+pose.body_bob,p.z-f.z*0.025f},
             {0.135f,0.055f,0.125f},hair,false};
@@ -137,6 +138,7 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
     // Pelvis, chest, neck, head and hair create a readable human silhouette.
     ellipsoid({p.x,0.99f+bob,p.z},{0.215f,0.16f,0.145f},pants);
     const float body_yaw=std::atan2(f.x,f.z);
+    const float head_yaw=body_yaw+pose.head_yaw;
     Box torso{{p.x+f.x*pose.torso_lean,1.30f+bob,p.z+f.z*pose.torso_lean},{0.255f,0.315f,0.165f},shirt,false};
     torso.shape=GeometryShape::TaperedTorso;
     torso.yaw=body_yaw;
@@ -147,7 +149,7 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
     ellipsoid({p.x,1.60f+bob,p.z},{0.085f,0.105f,0.085f},skin);
     Box head{{p.x,1.78f+bob,p.z},{0.145f,0.18f,0.13f},skin,false};
     head.shape=GeometryShape::TaperedHead;
-    head.yaw=body_yaw;
+    head.yaw=head_yaw;
     out.push_back(head);
     // Hairstyles use different silhouettes, not only different hair colors.
     if(outfit_style%6==5){
@@ -172,7 +174,7 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
         const Color eye_white{0.91f,0.88f,0.78f,1.0f};
         const Color iris{0.22f,0.15f,0.10f,1.0f};
         const Color pupil{0.025f,0.022f,0.020f,1.0f};
-        const float face_yaw=std::atan2(f.x,f.z);
+        const float face_yaw=head_yaw;
         for(float side:{-1.0f,1.0f}){
             const Vec3 eye_center=p+f*0.112f+right*(side*0.052f)+Vec3{0,1.805f+bob,0};
             ellipsoid(eye_center,{0.031f,0.025f,0.016f},eye_white,face_yaw);
@@ -190,7 +192,7 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
     }else{
         // Mid/far pedestrians keep a compact readable face without the 12-ellipsoid
         // close-up eye set. This visual LOD saves VBO vertices but retains expression.
-        const float face_yaw=std::atan2(f.x,f.z);
+        const float face_yaw=head_yaw;
         const Color eye_white{0.78f,0.76f,0.68f,1.0f};
         const Color dark_iris{0.085f,0.062f,0.045f,1.0f};
         for(float side:{-1.0f,1.0f}){
@@ -535,6 +537,39 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
     }
 
     // A compact public bench adds a human-scale landmark to otherwise empty verges.
+    // A small number of chunks receive a bus shelter with glazing, a bench,
+    // a route marker and a planter. The hash keeps the street furniture stable.
+    if((hash_cell(cx,cz,0xB055U)%7U)==0U){
+        const float stop_x=ox+6.65f,stop_z=oz+44.0f;
+        const Color metal{0.12f,0.17f,0.19f,1};
+        Box canopy{{stop_x,2.55f,stop_z},{1.18f,0.10f,1.62f},
+            {0.16f,0.22f,0.25f,1},false};
+        canopy.shape=GeometryShape::SoftBox;add(canopy,true);
+        for(float side:{-1.0f,1.0f}){
+            Box support{{stop_x+side*1.02f,1.28f,stop_z-1.42f},
+                {0.055f,1.28f,0.055f},metal,false};
+            support.shape=GeometryShape::Cylinder;add(support,true);
+            Box rear{{stop_x+side*1.02f,1.28f,stop_z+1.42f},
+                {0.055f,1.28f,0.055f},metal,false};
+            rear.shape=GeometryShape::Cylinder;add(rear,true);
+        }
+        add({{stop_x,1.28f,stop_z+1.40f},{0.91f,1.05f,0.035f},
+            {0.24f,0.39f,0.43f,0.42f},false},true);
+        add({{stop_x,0.62f,stop_z-0.10f},{0.80f,0.075f,0.30f},
+            {0.37f,0.24f,0.15f,1},false},true);
+        Box route_post{{stop_x+1.35f,1.55f,stop_z-0.82f},
+            {0.045f,1.55f,0.045f},metal,false};
+        route_post.shape=GeometryShape::Cylinder;add(route_post,true);
+        add({{stop_x+1.35f,2.72f,stop_z-0.82f},{0.40f,0.34f,0.075f},
+            {0.10f,0.38f,0.47f,1},false},true);
+        Box planter{{stop_x-1.35f,0.25f,stop_z+1.55f},
+            {0.38f,0.25f,0.36f},{0.36f,0.23f,0.15f,1},false};
+        planter.shape=GeometryShape::SoftBox;add(planter,true);
+        Box greenery{{stop_x-1.35f,0.66f,stop_z+1.55f},
+            {0.32f,0.24f,0.30f},{0.15f,0.34f,0.18f,1},false};
+        greenery.shape=GeometryShape::Foliage;add(greenery,true);
+    }
+
     const Color bench_wood{0.39f,0.22f,0.12f,1};
     const Color bench_metal{0.14f,0.17f,0.18f,1};
     const float bench_x=ox+6.65f,bench_z=oz+11.0f;
@@ -1202,7 +1237,7 @@ void CityWorld::reset(){
     player_animation_phase_=0.0f;npc_elapsed_=0.0f;intro_elapsed_=0.0f;
     player_action_timer_=0.0f;player_action_=PlayerAction::None;
     player_home_={};has_player_home_=false;
-    ambient_npcs_={};
+    ambient_npcs_={};crowd_pedestrians_={};
     story_beat_=0;story_line_timer_=0.0f;package_delivered_=false;
     voice_event_id_=0;dialogue_line_id_=0;dialogue_phase_=0;dialogue_npc_index_=0;
     voice_speaker_id_=0;dialogue_timer_=0.0f;dialogue_cooldown_=0.0f;
@@ -1373,6 +1408,93 @@ void CityWorld::initialize_ambient_npcs() noexcept {
         }
     }
     npc_anchor_position_=player_position_;
+    initialize_crowd_pedestrians();
+}
+void CityWorld::initialize_crowd_pedestrians() noexcept {
+    const float road_x=std::round(player_position_.x/32.0f)*32.0f;
+    const float road_z=std::round(player_position_.z/32.0f)*32.0f;
+    static constexpr Color shirts[8]={
+        {0.18f,0.32f,0.42f,1},{0.49f,0.22f,0.16f,1},
+        {0.27f,0.37f,0.23f,1},{0.48f,0.40f,0.27f,1},
+        {0.20f,0.25f,0.31f,1},{0.44f,0.29f,0.35f,1},
+        {0.36f,0.39f,0.40f,1},{0.58f,0.48f,0.34f,1}};
+    static constexpr Color pants[8]={
+        {0.12f,0.15f,0.18f,1},{0.25f,0.22f,0.18f,1},
+        {0.17f,0.20f,0.19f,1},{0.28f,0.25f,0.21f,1},
+        {0.14f,0.16f,0.20f,1},{0.20f,0.18f,0.21f,1},
+        {0.23f,0.24f,0.22f,1},{0.16f,0.17f,0.16f,1}};
+    static constexpr Color skins[8]={
+        {0.72f,0.52f,0.39f,1},{0.48f,0.32f,0.23f,1},
+        {0.83f,0.65f,0.51f,1},{0.61f,0.42f,0.31f,1},
+        {0.76f,0.57f,0.43f,1},{0.56f,0.37f,0.28f,1},
+        {0.88f,0.70f,0.56f,1},{0.39f,0.27f,0.21f,1}};
+    static constexpr Color hairs[8]={
+        {0.055f,0.045f,0.040f,1},{0.16f,0.085f,0.035f,1},
+        {0.10f,0.075f,0.055f,1},{0.22f,0.17f,0.12f,1},
+        {0.035f,0.030f,0.028f,1},{0.12f,0.08f,0.055f,1},
+        {0.29f,0.20f,0.12f,1},{0.07f,0.055f,0.045f,1}};
+    for(std::size_t index=0;index<crowd_pedestrians_.size();++index){
+        CrowdPedestrian&ped=crowd_pedestrians_[index];
+        const bool along_z=index<12U;
+        const std::size_t route_index=index%12U;
+        const int street=static_cast<int>(route_index/4U)-1;
+        const float side=((route_index/2U)%2U)==0U?-1.0f:1.0f;
+        const std::uint32_t seed=hash_cell(
+            static_cast<int>(std::floor(player_position_.x/32.0f)),
+            static_cast<int>(std::floor(player_position_.z/32.0f)),
+            static_cast<int>(0xC000U+index*37U));
+        ped.active=true;
+        ped.direction=(seed&1U)==0U?1:-1;
+        ped.speed=0.82f+unit_random(seed^0x17U)*0.72f;
+        ped.animation_phase=unit_random(seed^0x91U)*6.2831853f;
+        ped.pause_timer=unit_random(seed^0xA3U)*0.45f;
+        ped.outfit_style=static_cast<std::uint8_t>(index%6U);
+        const std::size_t palette=(seed>>8U)%8U;
+        ped.shirt=shirts[palette];ped.pants=pants[palette];
+        ped.skin=skins[palette];ped.hair=hairs[palette];
+        ped.body_height=0.91f+unit_random(seed^0x55U)*0.19f;
+        ped.body_width=0.91f+unit_random(seed^0x71U)*0.17f;
+        if(along_z){
+            const float lane_x=road_x+static_cast<float>(street)*32.0f+side*5.2f;
+            ped.route_start={lane_x,0.0f,road_z-47.0f};
+            ped.route_end={lane_x,0.0f,road_z+47.0f};
+            const float along=-37.0f+unit_random(seed^0xA7U)*74.0f;
+            ped.position={lane_x,0.0f,road_z+along};
+        }else{
+            const float lane_z=road_z+static_cast<float>(street)*32.0f+side*5.2f;
+            ped.route_start={road_x-47.0f,0.0f,lane_z};
+            ped.route_end={road_x+47.0f,0.0f,lane_z};
+            const float along=-37.0f+unit_random(seed^0xA7U)*74.0f;
+            ped.position={road_x+along,0.0f,lane_z};
+        }
+        const Vec3&target=ped.direction>0?ped.route_end:ped.route_start;
+        const float dx=target.x-ped.position.x,dz=target.z-ped.position.z;
+        const float distance=std::sqrt(dx*dx+dz*dz);
+        ped.facing=distance>1.0e-4f?Vec3{dx/distance,0.0f,dz/distance}:Vec3{0,0,1};
+    }
+}
+void CityWorld::update_crowd_pedestrians(float dt) noexcept {
+    for(CrowdPedestrian&ped:crowd_pedestrians_){
+        if(!ped.active)continue;
+        if(ped.pause_timer>0.0f){
+            ped.pause_timer=std::max(0.0f,ped.pause_timer-dt);
+            continue;
+        }
+        const Vec3&target=ped.direction>0?ped.route_end:ped.route_start;
+        const float dx=target.x-ped.position.x,dz=target.z-ped.position.z;
+        const float distance=std::sqrt(dx*dx+dz*dz);
+        if(distance<0.34f){
+            ped.position=target;
+            ped.direction=-ped.direction;
+            ped.pause_timer=0.30f+static_cast<float>(ped.outfit_style)*0.055f;
+            continue;
+        }
+        ped.facing={dx/distance,0.0f,dz/distance};
+        const float step=std::min(ped.speed*dt,distance);
+        ped.position.x+=ped.facing.x*step;
+        ped.position.z+=ped.facing.z*step;
+        ped.animation_phase+=dt*(5.8f+ped.speed*1.25f);
+    }
 }
 void CityWorld::update_ambient_npcs(float dt) noexcept {
     auto push_waypoint=[](AmbientNpc&npc,const Vec3&point){
@@ -1732,7 +1854,8 @@ void CityWorld::update_traffic_vehicles(float dt) noexcept {
             vehicle.forward={nx/distance,0.0f,nz/distance};
         bool should_brake=false;
         const Vec3 right{vehicle.forward.z,0.0f,-vehicle.forward.x};
-        const float stopping_distance=4.0f+vehicle.current_speed*1.65f;
+        const float stopping_distance=5.0f+
+            vehicle.current_speed*vehicle.current_speed/(2.0f*4.8f);
         auto hazard_in_lane=[&](const Vec3&hazard,float max_ahead,float half_lane){
             const float dx=hazard.x-vehicle.position.x;
             const float dz=hazard.z-vehicle.position.z;
@@ -1743,9 +1866,17 @@ void CityWorld::update_traffic_vehicles(float dt) noexcept {
         if(hazard_in_lane(player_position_,stopping_distance,2.5f))
             should_brake=true;
         for(const AmbientNpc& npc:ambient_npcs_){
-            if(hazard_in_lane(npc.position,5.5f,1.35f)){
+            if(hazard_in_lane(npc.position,stopping_distance+1.5f,1.35f)){
                 should_brake=true;
                 break;
+            }
+        }
+        if(!should_brake){
+            for(const CrowdPedestrian&ped:crowd_pedestrians_){
+                if(ped.active&&hazard_in_lane(ped.position,stopping_distance+1.5f,1.25f)){
+                    should_brake=true;
+                    break;
+                }
             }
         }
         for(std::size_t other=0;other<traffic_vehicles_.size();++other){
@@ -2233,6 +2364,7 @@ void CityWorld::update(float delta,const InputState&input){
     if(anchor_dx*anchor_dx+anchor_dz*anchor_dz>70.0f*70.0f)
         initialize_ambient_npcs();
     update_ambient_npcs(dt);
+    update_crowd_pedestrians(dt);
     bool near_vehicle_for_interaction=player_vehicle_occupied_;
     auto check_near_vehicle=[&](const Vec3&position,float radius){
         const float dx=position.x-player_position_.x,dz=position.z-player_position_.z;
@@ -2537,6 +2669,26 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
             screen.yaw=handset.yaw;
             out.push_back(screen);
         }
+    }
+
+    // Background pedestrians have cheap sidewalk loops: no A* routing or
+    // relationship graph, but they remain moving and animated characters.
+    for(std::size_t i=0;i<crowd_pedestrians_.size();++i){
+        const CrowdPedestrian&ped=crowd_pedestrians_[i];
+        if(!ped.active)continue;
+        const float dx=ped.position.x-player_position_.x;
+        const float dz=ped.position.z-player_position_.z;
+        const float distance_squared=dx*dx+dz*dz;
+        if(distance_squared>112.0f*112.0f)continue;
+        if(distance_squared<44.0f*44.0f)
+            contact_shadow(ped.position,0.39f,0.30f,0.20f);
+        const bool close_detail=distance_squared<23.0f*23.0f;
+        const AnimationClip clip=ped.pause_timer>0.0f?AnimationClip::Idle:AnimationClip::Walk;
+        append_humanoid(out,ped.position,ped.shirt,ped.pants,ped.facing,
+            ped.animation_phase,ped.pause_timer>0.0f?0.08f:0.74f,
+            close_detail&&((i%4U)==0U),ped.skin,ped.hair,
+            static_cast<int>(ped.outfit_style),ped.body_height,ped.body_width,
+            clip,!close_detail);
     }
 
     if(environment_.rain_intensity>0.20f){

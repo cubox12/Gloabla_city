@@ -10,6 +10,7 @@ struct HumanoidPose {
     float left_arm_swing{0.0f}, right_arm_swing{0.0f};
     float left_knee_bend{0.0f}, right_knee_bend{0.0f};
     float torso_lean{0.0f};
+    float head_yaw{0.0f};
 };
 // Shared low-cost pose driver. Renderers may skin a mesh from these joint channels;
 // the current GLES renderer consumes them to articulate procedural limb segments.

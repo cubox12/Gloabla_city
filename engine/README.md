@@ -91,7 +91,7 @@ El boton de accion tactil permite iniciar conversaciones con vecinos, entrar por
 
 Se eleva la proporcion de edificios con planta baja amueblada y accesible a cerca del 75%. Las marcas de los cruces peatonales se bajan para quedar mas cerca del nivel del asfalto. El ciclo de dia y noche se conserva en unos 45 minutos reales por jornada; el renderer ya selecciona sombras de 768/1024/1536 px, distancias de dibujo y luces locales segun el hardware.
 
-Limitaciones: el dialogo sigue siendo corto y guionizado, no una conversacion libre; las voces dependen del motor TTS y los paquetes instalados en Android. Los objetos se representan con animaciones y props ligeros, no con fisica completa. La ciudad mantiene una simulacion de ocho residentes cercanos y no guarda rutinas persistentes fuera del area activa.
+Limitaciones: el dialogo sigue siendo corto y guionizado, no una conversacion libre; las voces dependen del motor TTS y los paquetes instalados en Android. Los objetos se representan con animaciones y props ligeros, no con fisica completa. La ciudad mantiene ocho residentes cercanos con memoria, horarios, interiores y relaciones, mas 24 peatones de fondo que recorren aceras en ciclos ligeros. La multitud de fondo no hace pathfinding ni usa una matriz de relaciones, y se reposiciona al cambiar el sector activo.
 
 - Street greetings stay out of the way of play: entering an interior or starting a furniture action closes the active exchange and clears its HUD caption.
 
@@ -119,3 +119,14 @@ The native runtime measures each presented frame from the start of the game upda
 - Ambient pedestrians keep full articulated geometry near the camera, use a compact moving silhouette at distance, omit small accessories/shadows when far away, and are culled beyond the local visibility range. Their simulation schedules and navigation continue independently of visual LOD.
 
 The controller targets stable 60 Hz presentation. Real FPS, thermals and GPU behavior still need measurements on physical Android devices; an emulator smoke test validates startup/rendering paths but is not a device performance benchmark.
+
+
+## Population, traffic and street-detail pass
+
+- Eight named residents retain their schedules, interiors, memory and relationships. A separate 24-person sidewalk crowd fills the active neighborhood; those walkers use deterministic loop routes and shared animation poses rather than allocating A* routes or relationship graphs.
+- Traffic yields to the player, the eight residents and background pedestrians. Its stopping distance follows current speed and braking capability rather than a fixed linear estimate.
+- Pedestrian animation includes subtle head turns in addition to limb motion, giving idle, walking, working, shopping, talking and resting poses more life.
+- Selected chunks include bus shelters with glazing, benches, route markers and planters, supplementing existing crosswalks, lamp posts, trees, parks, parking lots and building variants.
+- The fragment shader evaluates wall, asphalt and foliage noise only for those material classes. Ambient fill also uses a softer sky/ground hemisphere blend.
+
+The 24 background pedestrians are moving simulated entities, not static billboards. This is a local crowd budget, not a claim that all 32 pedestrians remain fully simulated throughout the entire 6,144 × 6,144 world.

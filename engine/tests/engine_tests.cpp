@@ -64,6 +64,9 @@ int main(){
     assert(!CityNavigation::find_path({5.0f,0.0f,5.0f},{5.0f,0.0f,-5.0f},
         closed_room,{},blocked_door_path));
 
+    const HumanoidPose idle_a=evaluate_humanoid_pose(AnimationClip::Idle,0.0f,1.0f);
+    const HumanoidPose idle_b=evaluate_humanoid_pose(AnimationClip::Idle,2.4f,1.0f);
+    assert(std::abs(idle_a.head_yaw-idle_b.head_yaw)>0.02f);
     const HumanoidPose walk_pose=evaluate_humanoid_pose(AnimationClip::Walk,1.5707963f,1.0f);
     const HumanoidPose run_pose=evaluate_humanoid_pose(AnimationClip::Run,1.5707963f,1.0f);
     const HumanoidPose work_pose=evaluate_humanoid_pose(AnimationClip::Work,1.5707963f,1.0f);
@@ -271,6 +274,18 @@ int main(){
     assert(ai_world.ambient_npc_focus(0)==NpcFocus::Player);
     assert(ai_world.ambient_npc_player_affinity(0)>0.0f);
     assert(ai_world.ambient_npc_memory(0,NpcFocus::Player)>0U);
+    CityWorld crowd_world;
+    assert(crowd_world.ambient_npc_count()==8U);
+    assert(crowd_world.crowd_pedestrian_count()==24U);
+    const Vec3 crowd_start=crowd_world.crowd_pedestrian_position(0);
+    for(int i=0;i<120;++i)crowd_world.update(1.0f/60.0f,{0,0});
+    const Vec3 crowd_after=crowd_world.crowd_pedestrian_position(0);
+    assert(std::sqrt((crowd_after.x-crowd_start.x)*(crowd_after.x-crowd_start.x)+
+        (crowd_after.z-crowd_start.z)*(crowd_after.z-crowd_start.z))>0.5f);
+    for(std::size_t i=0;i<crowd_world.crowd_pedestrian_count();++i){
+        const Vec3&p=crowd_world.crowd_pedestrian_position(i);
+        assert(std::isfinite(p.x)&&std::isfinite(p.z));
+    }
     CityWorld traffic_world;
     assert(traffic_world.traffic_vehicle_count()==6);
     const Vec3 traffic_start=traffic_world.traffic_vehicle_position(0);
@@ -453,7 +468,7 @@ int main(){
 
     std::vector<global_engine::Box> dynamic;
     world.gather_dynamic_draw_boxes(dynamic);
-    assert(dynamic.size()>400&&dynamic.size()<900);
+    assert(dynamic.size()>400&&dynamic.size()<1400);
     std::size_t contact_shadows=0;
     for(const Box&part:dynamic){
         if(part.shape==GeometryShape::Ellipsoid&&part.center.y==0.045f&&
@@ -499,7 +514,7 @@ int main(){
     std::vector<global_engine::Box> carrying;
     world.gather_dynamic_draw_boxes(carrying);
     // Distant pedestrians use compact meshes; the player and nearby actors remain.
-    assert(carrying.size()>200&&carrying.size()<900);
+    assert(carrying.size()>200&&carrying.size()<1400);
     for(int i=0;i<5000&&world.mission_stage()==global_engine::MissionStage::DeliverPackage;++i){
         const auto&p=world.player_position();
         if(p.z>-59.0f+1.0f)world.update(1.0f/60.0f,{0.0f,-1.0f});

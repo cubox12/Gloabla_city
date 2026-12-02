@@ -36,7 +36,9 @@ int main(){
         agents.push_back({f*0.37f,f*0.19f,std::sin(f)*1.4f,std::cos(f)*1.4f});
     }
     std::vector<double> frame_ms;frame_ms.reserve(frames);
-    std::vector<global_engine::Box> dynamic_boxes;dynamic_boxes.reserve(480);
+    assert(world.ambient_npc_count()==8U);
+    assert(world.crowd_pedestrian_count()==24U);
+    std::vector<global_engine::Box> dynamic_boxes;dynamic_boxes.reserve(720);
     std::vector<global_engine::Box> render_boxes;render_boxes.reserve(19000);
     std::size_t peak_chunks=0,peak_boxes=0,peak_gpu_boxes=0,peak_gpu_vertices=0;
     for(int frame=0;frame<frames;++frame){
@@ -96,9 +98,9 @@ int main(){
     const std::size_t active_vbo_bytes=peak_gpu_vertices*bytes_per_vertex;
     const std::size_t shadow_depth_bytes=shadow_map_size*shadow_map_size*4U;
     const std::size_t estimated_gpu_bytes=active_vbo_bytes+shadow_depth_bytes;
-    // The eight-agent indoor life simulation plus furnished room geometry adds
-    // roughly 1.7 MiB over the older 5-agent, facade-only scene. Keep the total
-    // scene plus D24 shadow target under 48 MiB on the low-end stress profile.
+    // Eight full residents plus 24 lightweight sidewalk pedestrians share the
+    // dynamic VBO. Background walkers use no pathfinding or relationship graph.
+    // Keep the scene plus D24 shadow target under 48 MiB on the low-end profile.
     assert(active_vbo_bytes<36U*1024U*1024U);
     assert(estimated_gpu_bytes<48U*1024U*1024U);
     assert(world.building_count()<=100);
