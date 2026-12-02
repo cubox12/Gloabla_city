@@ -57,6 +57,11 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
         Vec3{forward.x/forward_length,0.0f,forward.z/forward_length}:Vec3{0.0f,0.0f,-1.0f};
     const Vec3 right{f.z,0.0f,-f.x};
     HumanoidPose pose=evaluate_humanoid_pose(clip,phase,intensity);
+    if(run_blend>=0.0f&&(clip==AnimationClip::Walk||clip==AnimationClip::Run)){
+        const HumanoidPose walk=evaluate_humanoid_pose(AnimationClip::Walk,phase,intensity);
+        const HumanoidPose run=evaluate_humanoid_pose(AnimationClip::Run,phase,intensity);
+        pose=blend_humanoid_pose(walk,run,run_blend);
+    }
     pose.body_roll+=turn_amount*(clip==AnimationClip::Run?0.095f:0.060f);
     pose.head_yaw-=turn_amount*0.050f;
     const float swing=pose.left_hip_swing;
@@ -2997,6 +3002,13 @@ void CityWorld::gather_draw_boxes(std::vector<Box>&out)const{
 }
 float CityWorld::player_speed_mps()const noexcept {
     return std::sqrt(player_velocity_.x*player_velocity_.x+player_velocity_.z*player_velocity_.z);
+}
+bool CityWorld::jump() noexcept {
+    if(player_vehicle_occupied_||!player_on_ground_||cinematic_active()||
+       player_action_active()||dialogue_phase_!=0U)return false;
+    player_on_ground_=false;player_vertical_velocity_=kJumpImpulse;
+    player_land_timer_=0.0f;player_animation_phase_=0.0f;
+    return true;
 }
 bool CityWorld::player_intersects_building()const noexcept{return collides_with_building(player_position_);}
 bool CityWorld::player_inside_interior()const noexcept {
