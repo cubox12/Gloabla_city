@@ -1670,12 +1670,22 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
             npc.watching=false;npc.walking=true;npc.facing=npc.panic_direction;
             npc.animation_phase+=dt*12.0f;
             Vec3 escape=npc.position+npc.panic_direction*(3.25f*dt);
-            if(collides_with_building(escape)){
-                const Vec3 side{-npc.panic_direction.z,0.0f,npc.panic_direction.x};
-                const Vec3 alternate=npc.position+side*(2.4f*dt);
-                if(!collides_with_building(alternate))escape=alternate;
-            }
             if(!collides_with_building(escape))npc.position=escape;
+            else{
+                // Try either open sidewalk side before giving up against a wall.
+                // A panic response should keep moving instead of freezing when the
+                // first escape vector happens to point into a building footprint.
+                const Vec3 side{-npc.panic_direction.z,0.0f,npc.panic_direction.x};
+                const Vec3 alternatives[3]={side,side*(-1.0f),npc.panic_direction*(-1.0f)};
+                bool escaped=false;
+                for(const Vec3&direction:alternatives){
+                    const Vec3 candidate=npc.position+direction*(2.4f*dt);
+                    if(!collides_with_building(candidate)){
+                        npc.position=candidate;escaped=true;break;
+                    }
+                }
+                (void)escaped;
+            }
             if(npc.panic_timer<=0.0f){
                 npc.routine_initialized=false;npc.nav_points.clear();
                 npc.nav_count=0;npc.nav_index=0;

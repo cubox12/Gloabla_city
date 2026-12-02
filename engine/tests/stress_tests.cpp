@@ -101,6 +101,11 @@ int main(){
     // Eight full residents plus 24 lightweight sidewalk pedestrians share the
     // dynamic VBO. Background walkers use no pathfinding or relationship graph.
     // Keep the scene plus D24 shadow target under 48 MiB on the low-end profile.
+    std::cout<<"VBO_DIAGNOSTIC vertices="<<peak_gpu_vertices
+             <<" active="<<(active_vbo_bytes/(1024.0*1024.0))
+             <<" MiB shadow="<<(shadow_depth_bytes/(1024.0*1024.0))
+             <<" MiB total="<<(estimated_gpu_bytes/(1024.0*1024.0))
+             <<" MiB"<<std::endl;
     assert(active_vbo_bytes<36U*1024U*1024U);
     assert(estimated_gpu_bytes<48U*1024U*1024U);
     assert(world.building_count()<=100);
