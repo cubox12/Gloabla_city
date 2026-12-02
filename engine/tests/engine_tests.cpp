@@ -600,6 +600,15 @@ int main(){
     for(const Box& part:guard_scene)
         guard_visible=guard_visible||(std::abs(part.color.r-0.10f)<1.0e-5f&&
             std::abs(part.color.g-0.29f)<1.0e-5f&&std::abs(part.color.b-0.34f)<1.0e-5f);
+    const Vec3 guard_test_player=world.player_position();
+    const Vec3 guard_test_target=world.mission_target();
+    const float guard_test_dx=guard_test_player.x-(guard_test_target.x-5.2f);
+    const float guard_test_dz=guard_test_player.z-guard_test_target.z;
+    std::cout<<"GUARD_DIAG visible="<<guard_visible<<" size="<<guard_scene.size()
+             <<" player="<<guard_test_player.x<<","<<guard_test_player.z
+             <<" target="<<guard_test_target.x<<","<<guard_test_target.z
+             <<" distance="<<std::sqrt(guard_test_dx*guard_test_dx+guard_test_dz*guard_test_dz)
+             <<std::endl;
     assert(guard_visible&&guard_scene.size()<640);
     walk_axis(false,-192.0f);
     bool found_industrial=false;
