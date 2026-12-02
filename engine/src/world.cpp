@@ -1669,22 +1669,30 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
             npc.panic_timer=std::max(0.0f,npc.panic_timer-dt);
             npc.watching=false;npc.walking=true;npc.facing=npc.panic_direction;
             npc.animation_phase+=dt*12.0f;
-            Vec3 escape=npc.position+npc.panic_direction*(3.25f*dt);
+            Vec3 forward=npc.panic_direction;
+            float forward_length=std::sqrt(forward.x*forward.x+forward.z*forward.z);
+            if(forward_length<1.0e-3f){
+                forward=npc.facing;
+                forward_length=std::sqrt(forward.x*forward.x+forward.z*forward.z);
+            }
+            if(forward_length<1.0e-3f){forward={1.0f,0.0f,0.0f};forward_length=1.0f;}
+            forward=forward*(1.0f/forward_length);
+            Vec3 escape=npc.position+forward*(3.25f*dt);
             if(!collides_with_building(escape))npc.position=escape;
             else{
-                // Try either open sidewalk side before giving up against a wall.
-                // A panic response should keep moving instead of freezing when the
-                // first escape vector happens to point into a building footprint.
-                const Vec3 side{-npc.panic_direction.z,0.0f,npc.panic_direction.x};
-                const Vec3 alternatives[3]={side,side*(-1.0f),npc.panic_direction*(-1.0f)};
-                bool escaped=false;
+                // If a wall blocks the direct escape, test both sides and several
+                // diagonal exits instead of freezing against one bad route vector.
+                const Vec3 side{-forward.z,0.0f,forward.x};
+                const Vec3 alternatives[7]={side,side*(-1.0f),forward*(-1.0f),
+                    (forward+side)*0.70710678f,(forward-side)*0.70710678f,
+                    (forward*(-1.0f)+side)*0.70710678f,
+                    (forward*(-1.0f)-side)*0.70710678f};
                 for(const Vec3&direction:alternatives){
                     const Vec3 candidate=npc.position+direction*(2.4f*dt);
                     if(!collides_with_building(candidate)){
-                        npc.position=candidate;escaped=true;break;
+                        npc.position=candidate;break;
                     }
                 }
-                (void)escaped;
             }
             if(npc.panic_timer<=0.0f){
                 npc.routine_initialized=false;npc.nav_points.clear();
