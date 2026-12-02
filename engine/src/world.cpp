@@ -2682,13 +2682,14 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         if(distance_squared>112.0f*112.0f)continue;
         if(distance_squared<44.0f*44.0f)
             contact_shadow(ped.position,0.39f,0.30f,0.20f);
-        const bool close_detail=distance_squared<23.0f*23.0f;
         const AnimationClip clip=ped.pause_timer>0.0f?AnimationClip::Idle:AnimationClip::Walk;
+        // Background walkers keep the compact mesh at every distance; their
+        // moving pose and palette remain unique, while resident characters own
+        // the full articulated close-up detail budget.
         append_humanoid(out,ped.position,ped.shirt,ped.pants,ped.facing,
             ped.animation_phase,ped.pause_timer>0.0f?0.08f:0.74f,
-            close_detail&&((i%4U)==0U),ped.skin,ped.hair,
-            static_cast<int>(ped.outfit_style),ped.body_height,ped.body_width,
-            clip,!close_detail);
+            false,ped.skin,ped.hair,static_cast<int>(ped.outfit_style),
+            ped.body_height,ped.body_width,clip,true);
     }
 
     if(environment_.rain_intensity>0.20f){
