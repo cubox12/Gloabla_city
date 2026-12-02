@@ -13,8 +13,11 @@ constexpr float kChunkSize=64.0f;
 constexpr float kWorldHalfSize=3072.0f;
 constexpr float kPlayerRadius=0.36f;
 constexpr float kPlayerHeight=1.8f;
-constexpr float kMoveSpeed=6.5f;
-constexpr float kAcceleration=22.0f;
+constexpr float kWalkSpeed=3.8f;
+constexpr float kRunSpeed=7.2f;
+constexpr float kAcceleration=18.0f;
+constexpr float kBraking=24.0f;
+constexpr float kRunBlendThreshold=4.85f;
 constexpr int kChunkRadius=2;
 constexpr int kChunksPerAxis=96;
 constexpr float kMissionCompleteRadius=4.25f;
@@ -45,14 +48,17 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
                       Color skin={0.72f,0.52f,0.39f,1.0f},
                       Color hair={0.075f,0.065f,0.055f,1.0f},int outfit_style=0,
                       float body_height=1.0f,float body_width=1.0f,
-                      AnimationClip clip=AnimationClip::Walk,bool low_detail_mesh=false) {
+                      AnimationClip clip=AnimationClip::Walk,bool low_detail_mesh=false,
+                      float turn_amount=0.0f) {
     const std::size_t first_part=out.size();
     const Color shoes{0.055f,0.062f,0.072f,1.0f};
     const float forward_length=std::sqrt(forward.x*forward.x+forward.z*forward.z);
     const Vec3 f=forward_length>1.0e-4f?
         Vec3{forward.x/forward_length,0.0f,forward.z/forward_length}:Vec3{0.0f,0.0f,-1.0f};
     const Vec3 right{f.z,0.0f,-f.x};
-    const HumanoidPose pose=evaluate_humanoid_pose(clip,phase,intensity);
+    HumanoidPose pose=evaluate_humanoid_pose(clip,phase,intensity);
+    pose.body_roll+=turn_amount*(clip==AnimationClip::Run?0.095f:0.060f);
+    pose.head_yaw-=turn_amount*0.050f;
     const float swing=pose.left_hip_swing;
     const float opposite=pose.right_hip_swing;
     const float left_lift=pose.left_foot_lift;
@@ -94,14 +100,16 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
         const float head_yaw=body_yaw+pose.head_yaw;
         out.push_back({{p.x,0.98f+pose.body_bob,p.z},
             {0.20f,0.13f,0.14f},pants,false});
-        Box torso{{p.x+f.x*pose.torso_lean,1.29f+pose.body_bob,
-            p.z+f.z*pose.torso_lean},{0.245f,0.31f,0.16f},shirt,false};
+        Box torso{{p.x+f.x*pose.torso_lean+right.x*pose.body_roll*0.055f,1.29f+pose.body_bob,
+            p.z+f.z*pose.torso_lean+right.z*pose.body_roll*0.055f},{0.245f,0.31f,0.16f},shirt,false};
         torso.shape=GeometryShape::SoftBox;
-        torso.yaw=body_yaw;
+        torso.yaw=body_yaw+pose.torso_twist;
+        torso.pitch=pose.torso_pitch;
         out.push_back(torso);
         Box head{{p.x,1.77f+pose.body_bob,p.z},{0.13f,0.17f,0.12f},skin,false};
         head.shape=GeometryShape::SoftBox;
         head.yaw=head_yaw;
+        head.pitch=pose.head_pitch;
         out.push_back(head);
         Box hair_cap{{p.x-f.x*0.025f,1.91f+pose.body_bob,p.z-f.z*0.025f},
             {0.135f,0.055f,0.125f},hair,false};
@@ -109,15 +117,21 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
         out.push_back(hair_cap);
         const Vec3 left_shoulder=p+right*(-0.26f)+Vec3{0,1.45f+pose.body_bob,0};
         const Vec3 right_shoulder=p+right*0.26f+Vec3{0,1.45f+pose.body_bob,0};
-        const Vec3 left_wrist=p+right*(-0.32f)+f*pose.left_arm_swing*1.45f+
-            Vec3{0,0.88f+pose.body_bob,0};
-        const Vec3 right_wrist=p+right*0.32f+f*pose.right_arm_swing*1.45f+
-            Vec3{0,0.88f+pose.body_bob,0};
-        segment(left_shoulder,left_wrist,0.072f,shirt);
-        segment(right_shoulder,right_wrist,0.072f,shirt);
-        const Vec3 left_hip=p+right*(-0.12f)+f*(pose.left_hip_swing*0.18f)+
+        const Vec3 left_elbow=p+right*(-0.29f)+f*(pose.left_arm_swing*0.78f+pose.left_arm_bend*0.10f)+
+            Vec3{0,1.16f+pose.body_bob,0};
+        const Vec3 right_elbow=p+right*0.29f+f*(pose.right_arm_swing*0.78f+pose.right_arm_bend*0.10f)+
+            Vec3{0,1.16f+pose.body_bob,0};
+        const Vec3 left_wrist=p+right*(-0.30f)+f*(pose.left_arm_swing*1.45f+pose.left_arm_bend*0.28f)+
+            Vec3{0,0.91f+pose.body_bob+pose.left_arm_bend*0.10f,0};
+        const Vec3 right_wrist=p+right*0.30f+f*(pose.right_arm_swing*1.45f+pose.right_arm_bend*0.28f)+
+            Vec3{0,0.91f+pose.body_bob+pose.right_arm_bend*0.10f,0};
+        segment(left_shoulder,left_elbow,0.072f,shirt);
+        segment(left_elbow,left_wrist,0.062f,shirt);
+        segment(right_shoulder,right_elbow,0.072f,shirt);
+        segment(right_elbow,right_wrist,0.062f,shirt);
+        const Vec3 left_hip=p+right*(-0.12f-pose.pelvis_sway*0.12f)+f*(pose.left_hip_swing*0.18f)+
             Vec3{0,0.92f+pose.body_bob,0};
-        const Vec3 right_hip=p+right*0.12f+f*(pose.right_hip_swing*0.18f)+
+        const Vec3 right_hip=p+right*(0.12f-pose.pelvis_sway*0.12f)+f*(pose.right_hip_swing*0.18f)+
             Vec3{0,0.92f+pose.body_bob,0};
         const Vec3 left_ankle=p+right*(-0.13f)+f*(pose.left_hip_swing*0.72f)+Vec3{0,0.17f,0};
         const Vec3 right_ankle=p+right*0.13f+f*(pose.right_hip_swing*0.72f)+Vec3{0,0.17f,0};
@@ -139,9 +153,11 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
     ellipsoid({p.x,0.99f+bob,p.z},{0.215f,0.16f,0.145f},pants);
     const float body_yaw=std::atan2(f.x,f.z);
     const float head_yaw=body_yaw+pose.head_yaw;
-    Box torso{{p.x+f.x*pose.torso_lean,1.30f+bob,p.z+f.z*pose.torso_lean},{0.255f,0.315f,0.165f},shirt,false};
+    Box torso{{p.x+f.x*pose.torso_lean+right.x*pose.body_roll*0.055f,1.30f+bob,
+        p.z+f.z*pose.torso_lean+right.z*pose.body_roll*0.055f},{0.255f,0.315f,0.165f},shirt,false};
     torso.shape=GeometryShape::TaperedTorso;
-    torso.yaw=body_yaw;
+    torso.yaw=body_yaw+pose.torso_twist;
+    torso.pitch=pose.torso_pitch;
     out.push_back(torso);
     // Rounded deltoids soften the gap between chest and upper arms.
     ellipsoid(p+right*(-0.22f)+Vec3{0,1.47f+bob,0},{0.13f,0.13f,0.145f},shirt,body_yaw);
@@ -150,6 +166,7 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
     Box head{{p.x,1.78f+bob,p.z},{0.145f,0.18f,0.13f},skin,false};
     head.shape=GeometryShape::TaperedHead;
     head.yaw=head_yaw;
+    head.pitch=pose.head_pitch;
     out.push_back(head);
     // Hairstyles use different silhouettes, not only different hair colors.
     if(outfit_style%6==5){
@@ -213,11 +230,15 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
     const float arm_left=pose.left_arm_swing;
     const float arm_right=pose.right_arm_swing;
     const Vec3 left_shoulder=p+right*(-0.275f)+Vec3{0,1.46f+bob,0};
-    const Vec3 left_elbow=p+right*(-0.335f)+f*arm_left+Vec3{0,1.12f+bob,0};
-    const Vec3 left_wrist=p+right*(-0.36f)+f*(arm_left*1.45f)+Vec3{0,0.89f+bob,0};
+    const Vec3 left_elbow=p+right*(-0.335f)+f*(arm_left+pose.left_arm_bend*0.10f)+
+        Vec3{0,1.12f+bob,0};
+    const Vec3 left_wrist=p+right*(-0.36f)+f*(arm_left*1.45f+pose.left_arm_bend*0.28f)+
+        Vec3{0,0.89f+bob+pose.left_arm_bend*0.12f,0};
     const Vec3 right_shoulder=p+right*0.275f+Vec3{0,1.46f+bob,0};
-    const Vec3 right_elbow=p+right*0.335f+f*arm_right+Vec3{0,1.12f+bob,0};
-    const Vec3 right_wrist=p+right*0.36f+f*(arm_right*1.45f)+Vec3{0,0.89f+bob,0};
+    const Vec3 right_elbow=p+right*0.335f+f*(arm_right+pose.right_arm_bend*0.10f)+
+        Vec3{0,1.12f+bob,0};
+    const Vec3 right_wrist=p+right*0.36f+f*(arm_right*1.45f+pose.right_arm_bend*0.28f)+
+        Vec3{0,0.89f+bob+pose.right_arm_bend*0.12f,0};
     segment(left_shoulder,left_elbow,0.092f,shirt);
     segment(left_elbow,left_wrist,0.073f,shirt);
     ellipsoid(left_wrist,{0.072f,0.085f,0.068f},skin);
@@ -283,10 +304,10 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
     }
 
     // Separate thighs and shins animate around the hip and knee, not as rigid blocks.
-    const Vec3 left_hip=p+right*(-0.12f)+f*(swing*0.18f)+Vec3{0,0.94f+bob,0};
+    const Vec3 left_hip=p+right*(-0.12f-pose.pelvis_sway*0.12f)+f*(swing*0.18f)+Vec3{0,0.94f+bob,0};
     const Vec3 left_knee=p+right*(-0.13f)+f*swing+Vec3{0,0.52f+left_lift*0.30f+pose.left_knee_bend*0.18f,0};
     const Vec3 left_ankle=p+right*(-0.13f)+f*(swing*0.72f)+Vec3{0,0.17f+left_lift,0};
-    const Vec3 right_hip=p+right*0.12f+f*(opposite*0.18f)+Vec3{0,0.94f+bob,0};
+    const Vec3 right_hip=p+right*(0.12f-pose.pelvis_sway*0.12f)+f*(opposite*0.18f)+Vec3{0,0.94f+bob,0};
     const Vec3 right_knee=p+right*0.13f+f*opposite+Vec3{0,0.52f+right_lift*0.30f+pose.right_knee_bend*0.18f,0};
     const Vec3 right_ankle=p+right*0.13f+f*(opposite*0.72f)+Vec3{0,0.17f+right_lift,0};
     segment(left_hip,left_knee,0.125f,pants);
@@ -294,8 +315,10 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
     segment(right_hip,right_knee,0.125f,pants);
     segment(right_knee,right_ankle,0.088f,pants);
     const float foot_yaw=std::atan2(f.x,f.z);
-    ellipsoid(left_ankle+f*0.055f+Vec3{0,-0.065f,0},{0.135f,0.072f,0.205f},shoes,foot_yaw);
-    ellipsoid(right_ankle+f*0.055f+Vec3{0,-0.065f,0},{0.135f,0.072f,0.205f},shoes,foot_yaw);
+    ellipsoid(left_ankle+f*0.055f+Vec3{0,-0.065f,0},{0.135f,0.072f,0.205f},
+        shoes,foot_yaw,pose.left_foot_pitch);
+    ellipsoid(right_ankle+f*0.055f+Vec3{0,-0.065f,0},{0.135f,0.072f,0.205f},
+        shoes,foot_yaw,pose.right_foot_pitch);
     // Keep a common rig-like procedural layout but vary each person's proportions.
     for(std::size_t i=first_part;i<out.size();++i){
         Box&part=out[i];
@@ -1234,7 +1257,8 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
 
 void CityWorld::reset(){
     player_position_={};player_velocity_={};player_facing_={0.0f,0.0f,-1.0f};
-    player_animation_phase_=0.0f;npc_elapsed_=0.0f;intro_elapsed_=0.0f;
+    player_animation_phase_=0.0f;player_turn_amount_=0.0f;player_running_=false;
+    npc_elapsed_=0.0f;intro_elapsed_=0.0f;
     player_action_timer_=0.0f;player_action_=PlayerAction::None;
     player_home_={};has_player_home_=false;
     ambient_npcs_={};crowd_pedestrians_={};
@@ -2346,10 +2370,16 @@ void CityWorld::update(float delta,const InputState&input){
     float ix=cinematic_active()?0.0f:clamp_input(input.move_x);
     float iz=cinematic_active()?0.0f:clamp_input(input.move_z);
     const float len=std::sqrt(ix*ix+iz*iz);if(len>1.0f){ix/=len;iz/=len;}
-    const float md=kAcceleration*dt;
-    const auto approach=[md](float v,float target){return v+std::max(-md,std::min(md,target-v));};
-    player_velocity_.x=approach(player_velocity_.x,ix*kMoveSpeed);
-    player_velocity_.z=approach(player_velocity_.z,iz*kMoveSpeed);
+    const float target_speed=len>0.12f?(input.sprint?kRunSpeed:kWalkSpeed)*len:0.0f;
+    const Vec3 desired_velocity=len>0.12f?Vec3{ix/len*target_speed,0.0f,iz/len*target_speed}:Vec3{};
+    const Vec3 velocity_delta=desired_velocity-player_velocity_;
+    const float delta_length=std::sqrt(velocity_delta.x*velocity_delta.x+velocity_delta.z*velocity_delta.z);
+    const float current_speed=std::sqrt(player_velocity_.x*player_velocity_.x+player_velocity_.z*player_velocity_.z);
+    const float velocity_dot=player_velocity_.x*desired_velocity.x+player_velocity_.z*desired_velocity.z;
+    const bool braking=target_speed+0.05f<current_speed||(current_speed>0.20f&&velocity_dot<0.0f);
+    const float max_change=(braking?kBraking:kAcceleration)*dt;
+    if(delta_length<=max_change||delta_length<1.0e-5f)player_velocity_=desired_velocity;
+    else player_velocity_=player_velocity_+velocity_delta*(max_change/delta_length);
     if(player_vehicle_occupied_)update_player_vehicle(dt,{ix,iz});
     else{
         Vec3 next=player_position_;
@@ -2448,11 +2478,24 @@ void CityWorld::update(float delta,const InputState&input){
     update_police(dt);
     const float player_speed=std::sqrt(player_velocity_.x*player_velocity_.x+
         player_velocity_.z*player_velocity_.z);
-    if(player_speed>0.10f){
-        player_facing_={player_velocity_.x/player_speed,0.0f,player_velocity_.z/player_speed};
-        player_animation_phase_+=dt*(7.0f+player_speed*0.35f);
+    player_running_=!player_vehicle_occupied_&&player_speed>kRunBlendThreshold;
+    if(!player_vehicle_occupied_&&player_speed>0.10f){
+        constexpr float pi=3.14159265358979323846f;
+        const float desired_heading=std::atan2(player_velocity_.x,player_velocity_.z);
+        float current_heading=std::atan2(player_facing_.x,player_facing_.z);
+        float angle_delta=desired_heading-current_heading;
+        while(angle_delta>pi)angle_delta-=2.0f*pi;
+        while(angle_delta< -pi)angle_delta+=2.0f*pi;
+        player_turn_amount_=std::max(-1.0f,std::min(1.0f,angle_delta*1.6f));
+        const float max_turn=(player_running_?7.6f:11.0f)*dt;
+        current_heading+=std::max(-max_turn,std::min(max_turn,angle_delta));
+        player_facing_={std::sin(current_heading),0.0f,std::cos(current_heading)};
+        const float stride_scale=std::max(0.45f,std::min(1.15f,
+            player_speed/(player_running_?kRunSpeed:kWalkSpeed)));
+        player_animation_phase_+=dt*(player_running_?11.0f:7.8f)*stride_scale;
     }else{
-        player_animation_phase_+=dt*1.25f;
+        player_turn_amount_+=std::max(-dt*4.0f,std::min(dt*4.0f,-player_turn_amount_));
+        player_animation_phase_+=dt*1.15f;
     }
     intro_elapsed_=std::min(9.0f,intro_elapsed_+dt);
     if(mission_stage_==MissionStage::FindVehicle&&story_beat_==0&&intro_elapsed_>=4.0f){
@@ -2523,7 +2566,7 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
     };
     if(!player_vehicle_occupied_)contact_shadow(player_position_,0.43f,0.34f,0.34f);
     AnimationClip player_clip=dialogue_phase_==2U?AnimationClip::Talk:
-        (player_speed>5.0f?AnimationClip::Run:
+        (player_running_?AnimationClip::Run:
         (player_speed>0.10f?AnimationClip::Walk:AnimationClip::Idle));
     if(player_action_timer_>0.0f&&player_speed<0.10f){
         switch(player_action_){
@@ -2538,8 +2581,9 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
     if(!player_vehicle_occupied_){
         append_humanoid(out,player_position_,{0.12f,0.35f,0.62f,1},{0.12f,0.15f,0.19f,1},
             player_facing_,combat_swing_timer_>0.0f?combat_swing_phase_:player_animation_phase_,
-            std::min(1.0f,player_speed/kMoveSpeed),true,
-            {0.72f,0.52f,0.39f,1},{0.055f,0.045f,0.040f,1},0,1.0f,1.0f,player_clip);
+            std::min(1.0f,player_speed/(player_running_?kRunSpeed:kWalkSpeed)),true,
+            {0.72f,0.52f,0.39f,1},{0.055f,0.045f,0.040f,1},0,1.0f,1.0f,
+            player_clip,false,player_turn_amount_);
     }
     if(combat_hit_flash_timer_>0.0f){
         const float strength=std::min(1.0f,combat_hit_flash_timer_/0.20f);
@@ -2908,6 +2952,9 @@ void CityWorld::gather_draw_boxes(std::vector<Box>&out)const{
     for(const WorldChunk&c:active_chunks_)
         out.insert(out.end(),c.high_detail_boxes.begin(),c.high_detail_boxes.end());
     append_dynamic_draw_boxes(out);
+}
+float CityWorld::player_speed_mps()const noexcept {
+    return std::sqrt(player_velocity_.x*player_velocity_.x+player_velocity_.z*player_velocity_.z);
 }
 bool CityWorld::player_intersects_building()const noexcept{return collides_with_building(player_position_);}
 bool CityWorld::player_inside_interior()const noexcept {

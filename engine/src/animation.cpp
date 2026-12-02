@@ -7,23 +7,36 @@ HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensi
     constexpr float pi=3.14159265358979323846f;
     const float amount=std::max(0.0f,std::min(1.0f,intensity));
     const float cycle=std::sin(phase);
+    const float counter_cycle=std::cos(phase);
     HumanoidPose pose{};
     switch(clip){
         case AnimationClip::Walk:
         case AnimationClip::Run:{
-            const float run=clip==AnimationClip::Run?1.65f:1.0f;
-            const float amplitude=(clip==AnimationClip::Run?0.29f:0.19f)*run*amount;
-            pose.left_hip_swing=cycle*amplitude;
+            const bool running=clip==AnimationClip::Run;
+            const float stride=running?0.47f:0.29f;
+            const float lift=running?0.19f:0.105f;
+            const float arm_stride=running?0.30f:0.17f;
+            pose.left_hip_swing=cycle*stride*amount;
             pose.right_hip_swing=-pose.left_hip_swing;
-            pose.head_yaw=0.035f*std::sin(phase*0.38f);
-            pose.left_foot_lift=std::max(0.0f,cycle)*(clip==AnimationClip::Run?0.15f:0.085f)*amount;
-            pose.right_foot_lift=std::max(0.0f,-cycle)*(clip==AnimationClip::Run?0.15f:0.085f)*amount;
-            pose.left_arm_swing=-cycle*0.15f*amount;
+            pose.left_foot_lift=std::max(0.0f,cycle)*lift*amount;
+            pose.right_foot_lift=std::max(0.0f,-cycle)*lift*amount;
+            pose.left_knee_bend=0.035f*amount+pose.left_foot_lift*1.45f;
+            pose.right_knee_bend=0.035f*amount+pose.right_foot_lift*1.45f;
+            pose.left_arm_swing=-cycle*arm_stride*amount;
             pose.right_arm_swing=-pose.left_arm_swing;
-            pose.left_knee_bend=pose.left_foot_lift*0.8f;
-            pose.right_knee_bend=pose.right_foot_lift*0.8f;
-            pose.body_bob=0.025f*amount*(0.5f+0.5f*std::sin(phase*2.0f));
-            pose.torso_lean=clip==AnimationClip::Run?0.13f*amount:0.025f*amount;
+            pose.left_arm_bend=(running?0.48f:0.12f)*amount;
+            pose.right_arm_bend=pose.left_arm_bend;
+            pose.left_foot_pitch=-pose.left_foot_lift*1.8f+std::max(0.0f,-cycle)*0.045f;
+            pose.right_foot_pitch=-pose.right_foot_lift*1.8f+std::max(0.0f,cycle)*0.045f;
+            pose.body_bob=amount*(running?0.036f:0.020f)*
+                (0.5f+0.5f*std::sin(phase*2.0f));
+            pose.body_roll=counter_cycle*(running?0.032f:0.018f)*amount;
+            pose.pelvis_sway=counter_cycle*(running?0.036f:0.024f)*amount;
+            pose.torso_lean=(running?0.165f:0.030f)*amount;
+            pose.torso_pitch=running?0.025f*amount:0.0f;
+            pose.torso_twist=-cycle*(running?0.040f:0.022f)*amount;
+            pose.head_pitch=running?0.025f*amount:0.008f*amount;
+            pose.head_yaw=0.030f*std::sin(phase*0.38f);
             break;
         }
         case AnimationClip::Sit:
@@ -33,39 +46,57 @@ HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensi
             pose.right_arm_swing=-0.05f*std::sin(phase*0.7f);
             pose.torso_lean=0.035f*std::sin(phase*0.5f);
             pose.body_bob=0.008f*std::sin(phase*1.4f);
+            pose.body_roll=0.012f*std::sin(phase*0.45f);
             pose.head_yaw=0.13f*std::sin(phase*0.42f);
+            pose.head_pitch=0.015f*std::sin(phase*0.55f);
             break;
         case AnimationClip::Work:
             pose.left_arm_swing=0.08f*std::sin(phase*2.6f);
             pose.right_arm_swing=0.12f*std::sin(phase*2.6f+pi*0.5f);
+            pose.left_arm_bend=pose.right_arm_bend=0.22f;
             pose.torso_lean=0.045f;
+            pose.torso_pitch=0.015f;
             pose.body_bob=0.006f*std::sin(phase*2.6f);
             pose.head_yaw=0.045f*std::sin(phase*0.55f);
+            pose.head_pitch=0.025f;
             break;
         case AnimationClip::Shop:
             pose.left_arm_swing=0.10f+0.08f*std::sin(phase*1.7f);
             pose.right_arm_swing=-0.10f+0.08f*std::sin(phase*1.7f+pi);
+            pose.left_arm_bend=pose.right_arm_bend=0.24f;
             pose.body_bob=0.009f*std::sin(phase*1.7f);
+            pose.body_roll=0.010f*std::sin(phase*0.7f);
             pose.head_yaw=0.16f*std::sin(phase*0.48f);
+            pose.head_pitch=0.018f;
             break;
         case AnimationClip::Sleep:
             pose.left_arm_swing=0.035f*std::sin(phase*0.22f);
             pose.right_arm_swing=-pose.left_arm_swing;
             pose.body_bob=0.012f*std::sin(phase*0.22f);
+            pose.torso_pitch=0.025f;
             pose.head_yaw=0.025f*std::sin(phase*0.18f);
+            pose.head_pitch=0.035f;
             break;
         case AnimationClip::Talk:
             pose.left_arm_swing=0.065f*std::sin(phase*2.0f+0.4f);
             pose.right_arm_swing=0.075f+0.095f*std::sin(phase*1.7f+0.8f);
+            pose.left_arm_bend=0.18f;
+            pose.right_arm_bend=0.32f;
             pose.torso_lean=0.025f+0.025f*std::sin(phase*1.25f);
+            pose.torso_twist=0.018f*std::sin(phase*1.1f);
             pose.body_bob=0.006f*std::sin(phase*2.5f);
             pose.head_yaw=0.18f*std::sin(phase*0.62f);
+            pose.head_pitch=0.018f*std::sin(phase*1.3f);
             break;
         case AnimationClip::Punch:{
             const float strike=std::sin(std::max(0.0f,std::min(pi,phase)));
             pose.right_arm_swing=-0.18f+0.88f*strike*amount;
             pose.left_arm_swing=0.12f*strike*amount;
+            pose.right_arm_bend=0.20f+0.28f*strike;
+            pose.left_arm_bend=0.16f;
             pose.torso_lean=0.12f*strike*amount;
+            pose.torso_twist=-0.10f*strike*amount;
+            pose.body_roll=0.035f*strike*amount;
             pose.body_bob=0.018f*strike*amount;
             break;
         }
@@ -73,7 +104,11 @@ HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensi
             pose.left_arm_swing=0.012f*std::sin(phase*0.8f);
             pose.right_arm_swing=-pose.left_arm_swing;
             pose.body_bob=0.009f*std::sin(phase*0.8f);
+            pose.body_roll=0.010f*std::sin(phase*0.43f);
+            pose.pelvis_sway=0.012f*std::sin(phase*0.31f);
+            pose.torso_pitch=0.008f*std::sin(phase*0.7f);
             pose.head_yaw=0.095f*std::sin(phase*0.34f);
+            pose.head_pitch=0.012f*std::sin(phase*0.27f);
             break;
     }
     return pose;

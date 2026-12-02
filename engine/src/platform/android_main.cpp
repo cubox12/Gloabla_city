@@ -289,7 +289,7 @@ bool init_egl(State& s,ANativeWindow* window) {
 }
 void reset_joystick(State& s) {
     s.joystick_pointer=-1;
-    s.input.move_x=0.0f;s.input.move_z=0.0f;
+    s.input.move_x=0.0f;s.input.move_z=0.0f;s.input.sprint=false;
     s.camera.joystick_active=false;
     s.camera.move_x=0.0f;s.camera.move_y=0.0f;
     s.camera.stick_knob_x=0.0f;s.camera.stick_knob_y=0.0f;s.camera.stick_magnitude=0.0f;
@@ -303,6 +303,7 @@ void apply_joystick(State& s,float x,float y) {
     s.camera.stick_knob_x=value.knob_x;s.camera.stick_knob_y=value.knob_y;
     s.camera.stick_magnitude=value.magnitude;
     s.input.move_x=value.move_x;s.input.move_z=value.move_z;
+    s.input.sprint=value.magnitude>=0.84f;
 }
 void command(android_app* app,int32_t cmd) {
     auto* s=static_cast<State*>(app->userData);if(!s)return;
@@ -320,6 +321,7 @@ void command(android_app* app,int32_t cmd) {
     }
 }
 void key_input(State& s,int key,bool down) {
+    if(key==AKEYCODE_SHIFT_LEFT||key==AKEYCODE_SHIFT_RIGHT)s.input.sprint=down;
     if(key==AKEYCODE_A||key==AKEYCODE_DPAD_LEFT)s.input.move_x=down?-1.0f:0.0f;
     if(key==AKEYCODE_D||key==AKEYCODE_DPAD_RIGHT)s.input.move_x=down?1.0f:0.0f;
     if(key==AKEYCODE_W||key==AKEYCODE_DPAD_UP)s.input.move_z=down?-1.0f:0.0f;
@@ -413,8 +415,8 @@ extern "C" void android_main(android_app* app) {
             const WorldMovement movement=camera_relative_movement(
                 s.input.move_x,s.input.move_z,s.camera.yaw);
             const InputState world_input=s.world.player_in_vehicle()?
-                InputState{s.input.move_x,s.input.move_z}:
-                InputState{movement.move_x,movement.move_z};
+                InputState{s.input.move_x,s.input.move_z,false}:
+                InputState{movement.move_x,movement.move_z,s.input.sprint};
             s.world.update(dt,world_input);
             const std::uint32_t voice_event=s.world.voice_event_id();
             if(voice_event!=s.last_voice_event){

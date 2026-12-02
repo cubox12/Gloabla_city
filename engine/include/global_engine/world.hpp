@@ -22,7 +22,7 @@ struct Box {
     float yaw{0.0f};
     float pitch{0.0f};
 };
-struct InputState { float move_x{0.0f}, move_z{0.0f}; };
+struct InputState { float move_x{0.0f}, move_z{0.0f}; bool sprint{false}; };
 
 enum class MissionState : std::uint8_t { InProgress, Completed };
 enum class WeatherKind : std::uint8_t { Clear, Cloudy, Rain, Storm, Fog };
@@ -92,6 +92,8 @@ public:
     void gather_dynamic_draw_boxes(std::vector<Box>& output) const;
     void gather_draw_boxes(std::vector<Box>& output) const;
     const Vec3& player_position() const noexcept { return player_position_; }
+    float player_speed_mps() const noexcept;
+    bool player_running() const noexcept { return player_running_; }
     std::size_t static_box_count() const noexcept { return streaming_stats_.resident_boxes; }
     std::size_t building_count() const noexcept { return active_building_count_; }
     bool player_intersects_building() const noexcept;
@@ -263,6 +265,8 @@ private:
     Vec3 player_velocity_{};
     Vec3 player_facing_{0.0f,0.0f,-1.0f};
     float player_animation_phase_{0.0f};
+    float player_turn_amount_{0.0f};
+    bool player_running_{false};
     Vec3 vehicle_position_{96.0f, 0.0f, -6.0f};
     Vec3 mission_target_{96.0f, 0.0f, -6.0f};
     Vec3 player_vehicle_position_{96.0f,0.0f,-6.0f};

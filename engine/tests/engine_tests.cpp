@@ -75,6 +75,9 @@ int main(){
     const HumanoidPose talk_pose=evaluate_humanoid_pose(AnimationClip::Talk,1.5707963f,1.0f);
     const HumanoidPose punch_pose=evaluate_humanoid_pose(AnimationClip::Punch,1.5707963f,1.0f);
     assert(run_pose.left_hip_swing>walk_pose.left_hip_swing);
+    assert(run_pose.left_arm_bend>walk_pose.left_arm_bend);
+    assert(run_pose.torso_lean>walk_pose.torso_lean);
+    assert(std::abs(run_pose.left_foot_pitch)>std::abs(walk_pose.left_foot_pitch));
     assert(work_pose.left_arm_swing!=0.0f&&work_pose.right_arm_swing!=0.0f);
     assert(sit_pose.left_knee_bend>0.0f&&sit_pose.right_knee_bend>0.0f);
     assert(sleep_pose.body_bob>0.0f);
@@ -157,6 +160,18 @@ int main(){
     assert(!cinematic_lock_world.cinematic_active());
     for(int i=0;i<120;++i)cinematic_lock_world.update(1.0f/60.0f,{0,-1.0f});
     assert(cinematic_lock_world.player_position().z< -0.5f);
+    CityWorld walking_world,running_world;
+    for(int i=0;i<120;++i){
+        walking_world.update(1.0f/60.0f,{0.0f,-1.0f,false});
+        running_world.update(1.0f/60.0f,{0.0f,-1.0f,true});
+    }
+    assert(!walking_world.player_running());
+    assert(running_world.player_running());
+    assert(running_world.player_speed_mps()>walking_world.player_speed_mps()*1.5f);
+    const float sprint_speed=running_world.player_speed_mps();
+    for(int i=0;i<24;++i)running_world.update(1.0f/60.0f,{0.0f,0.0f,false});
+    assert(running_world.player_speed_mps()<sprint_speed);
+    assert(!running_world.player_running());
     assert(world.ambient_npc_count()==8);
     assert(world.streaming_stats().world_chunks_per_axis==96);
     assert(world.ambient_npc_curiosity(4)>world.ambient_npc_curiosity(3));
