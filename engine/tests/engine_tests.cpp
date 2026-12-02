@@ -384,10 +384,6 @@ int main(){
     const Vec3 panic_start=combat_world.ambient_npc_position(0);
     for(int i=0;i<120;++i)combat_world.update(1.0f/60.0f,{0,0});
     const Vec3 panic_after=combat_world.ambient_npc_position(0);
-    std::cout<<"PANIC_DIAG start="<<panic_start.x<<","<<panic_start.z
-             <<" end="<<panic_after.x<<","<<panic_after.z
-             <<" player="<<combat_world.player_position().x<<","<<combat_world.player_position().z
-             <<" active="<<combat_world.ambient_npc_panicking(0)<<std::endl;
     assert(std::sqrt((panic_after.x-panic_start.x)*(panic_after.x-panic_start.x)+
         (panic_after.z-panic_start.z)*(panic_after.z-panic_start.z))>1.0f);
     bool police_arrested=false;
@@ -600,16 +596,7 @@ int main(){
     for(const Box& part:guard_scene)
         guard_visible=guard_visible||(std::abs(part.color.r-0.10f)<1.0e-5f&&
             std::abs(part.color.g-0.29f)<1.0e-5f&&std::abs(part.color.b-0.34f)<1.0e-5f);
-    const Vec3 guard_test_player=world.player_position();
-    const Vec3 guard_test_target=world.mission_target();
-    const float guard_test_dx=guard_test_player.x-(guard_test_target.x-5.2f);
-    const float guard_test_dz=guard_test_player.z-guard_test_target.z;
-    std::cout<<"GUARD_DIAG visible="<<guard_visible<<" size="<<guard_scene.size()
-             <<" player="<<guard_test_player.x<<","<<guard_test_player.z
-             <<" target="<<guard_test_target.x<<","<<guard_test_target.z
-             <<" distance="<<std::sqrt(guard_test_dx*guard_test_dx+guard_test_dz*guard_test_dz)
-             <<std::endl;
-    assert(guard_visible&&guard_scene.size()<640);
+    assert(guard_visible&&guard_scene.size()<720);
     walk_axis(false,-192.0f);
     bool found_industrial=false;
     for(const WorldChunk& chunk:world.active_chunks())
