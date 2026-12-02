@@ -1187,7 +1187,7 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
     const auto planes=extract_planes(vp);
     const auto&chunks=world.active_chunks();
     // Chunk streaming evicts CPU sectors; mirror that eviction in the GPU cache so
-    // long drives through the 4096x4096 world cannot accumulate stale VBOs.
+    // long drives through the 6144x6144 world cannot accumulate stale VBOs.
     for(auto it=gpu_chunks_.begin();it!=gpu_chunks_.end();){
         const bool resident=std::any_of(chunks.begin(),chunks.end(),[&](const WorldChunk&chunk){
             return chunk.x==it->x&&chunk.z==it->z;
