@@ -23,10 +23,13 @@ int main(){
     for(int i=0;i<480;++i)quality.record_frame_time(33.33f);
     assert(quality.level()>=1&&quality.level()<=AdaptiveQualityController::kMaximumLevel);
     const int degraded_level=quality.level();
-    assert(AdaptiveQualityController::resolution_scale(0)==1.0f);
-    assert(AdaptiveQualityController::resolution_scale(1)==0.90f);
-    assert(AdaptiveQualityController::resolution_scale(2)==0.80f);
-    assert(AdaptiveQualityController::resolution_scale(3)==0.70f);
+    assert(AdaptiveQualityController::kMaximumLevel==6);
+    const float expected_scales[7]={1.00f,0.96f,0.92f,0.88f,0.84f,0.80f,0.76f};
+    for(int tier=0;tier<=AdaptiveQualityController::kMaximumLevel;++tier)
+        assert(std::abs(AdaptiveQualityController::resolution_scale(tier)-
+            expected_scales[tier])<1.0e-6f);
+    assert(AdaptiveQualityController::resolution_scale(-1)==1.0f);
+    assert(AdaptiveQualityController::resolution_scale(99)==0.76f);
     for(int i=0;i<1500;++i)quality.record_frame_time(12.0f);
     assert(quality.level()<degraded_level);
     assert(quality.frames_per_second()>0.0f);

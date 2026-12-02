@@ -30,8 +30,9 @@ private:
     void apply_adaptive_quality() noexcept;
     bool ensure_scene_target(int width,int height);
     void destroy_scene_target() noexcept;
-    GLuint program_{0},shadow_program_{0};
+    GLuint program_{0},shadow_program_{0},upscale_program_{0};
     GLuint dynamic_vertex_buffer_{0},hud_vertex_buffer_{0},control_vertex_buffer_{0};
+    GLint upscale_scene_location_{-1},upscale_texel_size_location_{-1},upscale_sharpness_location_{-1};
     GLuint shadow_framebuffer_{0},shadow_depth_texture_{0};
     GLuint scene_framebuffer_{0},scene_color_texture_{0},scene_depth_buffer_{0};
     GLint mvp_location_{-1},view_location_{-1},light_mvp_location_{-1};

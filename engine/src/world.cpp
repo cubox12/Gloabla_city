@@ -44,7 +44,8 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
                       const Vec3& forward,float phase,float intensity,bool detailed_face=false,
                       Color skin={0.72f,0.52f,0.39f,1.0f},
                       Color hair={0.075f,0.065f,0.055f,1.0f},int outfit_style=0,
-                      float body_height=1.0f,float body_width=1.0f,AnimationClip clip=AnimationClip::Walk) {
+                      float body_height=1.0f,float body_width=1.0f,
+                      AnimationClip clip=AnimationClip::Walk,bool low_detail_mesh=false) {
     const std::size_t first_part=out.size();
     const Color shoes{0.055f,0.062f,0.072f,1.0f};
     const float forward_length=std::sqrt(forward.x*forward.x+forward.z*forward.z);
@@ -73,7 +74,7 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
         if(length<1.0e-4f)return;
         const Vec3 center=(a+b)*0.5f;
         Box part{center,{radius,length*0.5f+radius*0.35f,radius*0.88f},color,false};
-        part.shape=GeometryShape::TaperedLimb;
+        part.shape=low_detail_mesh?GeometryShape::Cylinder:GeometryShape::TaperedLimb;
         part.yaw=std::atan2(delta.x,delta.z);
         part.pitch=std::atan2(horizontal,delta.y);
         out.push_back(part);
@@ -84,6 +85,54 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
         part.yaw=yaw;
         out.push_back(part);
     };
+
+    if(low_detail_mesh){
+        // Far pedestrians keep their outfit colors and moving silhouette, but use
+        // a compact body/head and four low-cost cylinder limbs instead of face,
+        // hair, hand, shoe and accessory meshes.
+        const float body_yaw=std::atan2(f.x,f.z);
+        out.push_back({{p.x,0.98f+pose.body_bob,p.z},
+            {0.20f,0.13f,0.14f},pants,false});
+        Box torso{{p.x+f.x*pose.torso_lean,1.29f+pose.body_bob,
+            p.z+f.z*pose.torso_lean},{0.245f,0.31f,0.16f},shirt,false};
+        torso.shape=GeometryShape::SoftBox;
+        torso.yaw=body_yaw;
+        out.push_back(torso);
+        Box head{{p.x,1.77f+pose.body_bob,p.z},{0.13f,0.17f,0.12f},skin,false};
+        head.shape=GeometryShape::SoftBox;
+        head.yaw=body_yaw;
+        out.push_back(head);
+        Box hair_cap{{p.x-f.x*0.025f,1.91f+pose.body_bob,p.z-f.z*0.025f},
+            {0.135f,0.055f,0.125f},hair,false};
+        hair_cap.shape=GeometryShape::Box;
+        out.push_back(hair_cap);
+        const Vec3 left_shoulder=p+right*(-0.26f)+Vec3{0,1.45f+pose.body_bob,0};
+        const Vec3 right_shoulder=p+right*0.26f+Vec3{0,1.45f+pose.body_bob,0};
+        const Vec3 left_wrist=p+right*(-0.32f)+f*pose.left_arm_swing*1.45f+
+            Vec3{0,0.88f+pose.body_bob,0};
+        const Vec3 right_wrist=p+right*0.32f+f*pose.right_arm_swing*1.45f+
+            Vec3{0,0.88f+pose.body_bob,0};
+        segment(left_shoulder,left_wrist,0.072f,shirt);
+        segment(right_shoulder,right_wrist,0.072f,shirt);
+        const Vec3 left_hip=p+right*(-0.12f)+f*(pose.left_hip_swing*0.18f)+
+            Vec3{0,0.92f+pose.body_bob,0};
+        const Vec3 right_hip=p+right*0.12f+f*(pose.right_hip_swing*0.18f)+
+            Vec3{0,0.92f+pose.body_bob,0};
+        const Vec3 left_ankle=p+right*(-0.13f)+f*(pose.left_hip_swing*0.72f)+Vec3{0,0.17f,0};
+        const Vec3 right_ankle=p+right*0.13f+f*(pose.right_hip_swing*0.72f)+Vec3{0,0.17f,0};
+        segment(left_hip,left_ankle,0.092f,pants);
+        segment(right_hip,right_ankle,0.092f,pants);
+        for(std::size_t i=first_part;i<out.size();++i){
+            Box&part=out[i];
+            part.center.x=p.x+(part.center.x-p.x)*body_width;
+            part.center.y=p.y+(part.center.y-p.y)*body_height;
+            part.center.z=p.z+(part.center.z-p.z)*body_width;
+            part.half_extent.x*=body_width;
+            part.half_extent.y*=body_height;
+            part.half_extent.z*=body_width;
+        }
+        return;
+    }
 
     // Pelvis, chest, neck, head and hair create a readable human silhouette.
     ellipsoid({p.x,0.99f+bob,p.z},{0.215f,0.16f,0.145f},pants);
@@ -2429,9 +2478,14 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
     }
     for(std::size_t i=0;i<ambient_npcs_.size();++i){
         const AmbientNpc& npc=ambient_npcs_[i];
+        const float npc_dx=npc.position.x-player_position_.x;
+        const float npc_dz=npc.position.z-player_position_.z;
+        const float npc_distance_squared=npc_dx*npc_dx+npc_dz*npc_dz;
+        if(npc_distance_squared>110.0f*110.0f)continue;
         const Color shirt=npc.panic_timer>0.0f?Color{0.72f,0.31f,0.12f,1}:npc_shirts[i];
         const Color pants=npc_pants[i];
-        contact_shadow(npc.position,0.42f,0.33f,0.27f);
+        if(npc_distance_squared<58.0f*58.0f)
+            contact_shadow(npc.position,0.42f,0.33f,0.27f);
         const float intensity=npc.watching?0.14f:(npc.walking?0.82f:0.05f);
         AnimationClip npc_clip=AnimationClip::Idle;
         if(npc.panic_timer>0.0f)npc_clip=AnimationClip::Run;
@@ -2444,11 +2498,13 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
             npc_clip=(environment_.time_of_day_hours>=22.0f||
                 environment_.time_of_day_hours<6.0f)?AnimationClip::Sleep:AnimationClip::Sit;
         if(dialogue_phase_==1U&&dialogue_npc_index_==i)npc_clip=AnimationClip::Talk;
-        const bool detailed_face=i==detailed_npc;
+        const bool detailed_face=i==detailed_npc&&npc_distance_squared<34.0f*34.0f;
+        const bool low_detail_mesh=npc_distance_squared>42.0f*42.0f;
         append_humanoid(out,npc.position,shirt,pants,npc.facing,
             npc.animation_phase,intensity,detailed_face,npc_skin[i],npc_hair[i],
-            static_cast<int>((i+1U)%5U),npc_height[i],npc_width[i],npc_clip);
-        if(npc.object_use==NpcObjectUse::Desk||npc.object_use==NpcObjectUse::Counter){
+            static_cast<int>((i+1U)%5U),npc_height[i],npc_width[i],npc_clip,low_detail_mesh);
+        if(npc_distance_squared<64.0f*64.0f&&
+           (npc.object_use==NpcObjectUse::Desk||npc.object_use==NpcObjectUse::Counter)){
             const Vec3 right{npc.facing.z,0.0f,-npc.facing.x};
             const Vec3 hand=npc.position+right*0.27f+npc.facing*0.22f+Vec3{0,0.95f,0};
             const Color prop_color=npc.object_use==NpcObjectUse::Desk?
@@ -2461,7 +2517,7 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
                 out.push_back({hand+Vec3{0,0.045f,0},{0.095f,0.008f,0.065f},
                     {0.78f,0.82f,0.77f,1},false});
         }
-        if(environment_.rain_intensity>0.42f&&npc.sheltering){
+        if(npc_distance_squared<70.0f*70.0f&&environment_.rain_intensity>0.42f&&npc.sheltering){
             const Vec3 umbrella{npc.position.x,npc.position.y+2.28f,npc.position.z};
             Box canopy{umbrella,{0.72f,0.12f,0.72f},{0.12f,0.20f,0.27f,1},false};
             canopy.shape=GeometryShape::Ellipsoid;out.push_back(canopy);
@@ -2469,7 +2525,7 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
                 {0.12f,0.13f,0.14f,1},false};
             handle.shape=GeometryShape::Cylinder;out.push_back(handle);
         }
-        if(i==4U){
+        if(i==4U&&npc_distance_squared<55.0f*55.0f){
             // One pedestrian checks a phone while walking, grounding the street crowd.
             const Vec3 right{npc.facing.z,0.0f,-npc.facing.x};
             const Vec3 phone=npc.position+right*0.36f+Vec3{0,0.96f,0}+npc.facing*0.08f;

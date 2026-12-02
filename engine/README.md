@@ -107,15 +107,15 @@ Limitaciones: el dialogo sigue siendo corto y guionizado, no una conversacion li
 - La ventana de streaming se conserva en 25 chunks; la ciudad no mantiene todo el mapa cargado en memoria.
 
 
-## Adaptive frame pacing and dynamic resolution
+## Adaptive frame pacing, reconstruction and NPC LOD
 
 The native runtime measures each presented frame from the start of the game update through eglSwapBuffers. It exposes a smoothed FPS estimate in the HUD and feeds frame time into a hysteretic quality controller. This is an end-to-end frame-pacing measurement, not a GPU timer-query measurement.
 
 - Startup warm-up: the first 60 frames are ignored for adaptation.
-- Downshift: when smoothed frame time stays above 18.8 ms for 1.4 seconds, quality drops one tier.
-- Recovery: quality rises one tier only after smoothed frame time stays below 14.2 ms for 8 seconds.
-- Cooldowns prevent rapid oscillation. A single long frame cannot immediately change quality.
-- Resolution tiers: 100%, 90%, 80% and 70% of native render dimensions. The 3D scene is drawn into an OpenGL ES 3 framebuffer and linearly upscaled to the display; HUD and touch controls remain at native display resolution.
-- Lower tiers also shorten render and high-detail distances, reduce local lights, and disable directional shadows from tier 2 onward. The renderer falls back to native resolution if the offscreen target is unavailable, while retaining other quality reductions.
+- The controller uses a time-based exponential average and a 60 Hz-compatible hysteresis band: it steps down after sustained averages above 19.2 ms and recovers after sustained averages below 16.9 ms. Cooldowns and a 9-second recovery hold avoid oscillation.
+- Seven resolution tiers now step down gradually: 100%, 96%, 92%, 88%, 84%, 80% and 76%. A single tier is only a 4% change, rather than a sudden 10-20% drop.
+- The scene is rendered into an OpenGL ES 3 framebuffer. When available, a lightweight 5-tap edge-preserving sharpening pass reconstructs the full-size image; a native-resolution HUD and touch layer are drawn afterward. Drivers that reject the optional shader retain the ordinary linear framebuffer blit.
+- Render distance, high-detail distance, shadow coverage and local-light count are reduced progressively. Directional shadows remain enabled across the tiers, with a shrinking coverage radius rather than being switched off abruptly.
+- Ambient pedestrians keep full articulated geometry near the camera, use a compact moving silhouette at distance, omit small accessories/shadows when far away, and are culled beyond the local visibility range. Their simulation schedules and navigation continue independently of visual LOD.
 
-The controller targets a 60 FPS frame budget. Real FPS, thermals and GPU behavior still need measurements on physical Android devices; the emulator smoke test validates the render path and dynamic-resolution framebuffer, not device performance.
+The controller targets stable 60 Hz presentation. Real FPS, thermals and GPU behavior still need measurements on physical Android devices; an emulator smoke test validates startup/rendering paths but is not a device performance benchmark.

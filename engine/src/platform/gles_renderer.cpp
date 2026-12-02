@@ -385,15 +385,17 @@ constexpr std::uint8_t kFont[36][7]={
 
 void GlesRenderer::apply_adaptive_quality() noexcept {
     const int level=adaptive_quality_.level();
-    constexpr float render_scales[4]={1.0f,0.92f,0.80f,0.68f};
-    constexpr float detail_scales[4]={1.0f,0.90f,0.76f,0.60f};
-    constexpr float shadow_scales[4]={1.0f,0.72f,0.0f,0.0f};
-    constexpr std::size_t light_limits[4]={8U,6U,4U,2U};
+    constexpr float render_scales[7]={1.00f,0.99f,0.97f,0.95f,0.92f,0.88f,0.84f};
+    constexpr float detail_scales[7]={1.00f,0.99f,0.97f,0.94f,0.90f,0.85f,0.80f};
+    constexpr float shadow_scales[7]={1.00f,1.00f,0.96f,0.90f,0.82f,0.70f,0.52f};
+    constexpr std::size_t light_limits[7]={8U,8U,7U,7U,6U,5U,4U};
     render_distance_=base_render_distance_*render_scales[level];
     high_detail_distance_=base_high_detail_distance_*detail_scales[level];
     shadow_distance_=base_shadow_distance_*shadow_scales[level];
     local_light_limit_=std::min(base_local_light_limit_,light_limits[level]);
-    adaptive_shadows_enabled_=level<2;
+    // Keep sun shadows through every tier; shrink their coverage gradually instead
+    // of abruptly switching the scene to flat lighting.
+    adaptive_shadows_enabled_=true;
 }
 void GlesRenderer::record_frame_time(float frame_ms) noexcept {
     if(adaptive_quality_.record_frame_time(frame_ms))apply_adaptive_quality();
@@ -406,32 +408,42 @@ void GlesRenderer::destroy_scene_target() noexcept {
     scene_target_width_=0;scene_target_height_=0;
 }
 bool GlesRenderer::ensure_scene_target(int width,int height) {
-    if(!scene_scaling_supported_)return false;
+    if(!scene_scaling_supported_||width<=0||height<=0)return false;
     if(scene_framebuffer_&&scene_target_width_==width&&scene_target_height_==height)
         return true;
     destroy_scene_target();
+    while(glGetError()!=GL_NO_ERROR){}
     glGenTextures(1,&scene_color_texture_);
-    glBindTexture(GL_TEXTURE_2D,scene_color_texture_);
-    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
-    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,width,height,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+    if(scene_color_texture_){
+        glBindTexture(GL_TEXTURE_2D,scene_color_texture_);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,width,height,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+    }
     glGenRenderbuffers(1,&scene_depth_buffer_);
-    glBindRenderbuffer(GL_RENDERBUFFER,scene_depth_buffer_);
-    glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH_COMPONENT16,width,height);
+    if(scene_depth_buffer_){
+        glBindRenderbuffer(GL_RENDERBUFFER,scene_depth_buffer_);
+        glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH_COMPONENT16,width,height);
+    }
     glGenFramebuffers(1,&scene_framebuffer_);
-    glBindFramebuffer(GL_FRAMEBUFFER,scene_framebuffer_);
-    glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,scene_color_texture_,0);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,scene_depth_buffer_);
-    const GLenum status=glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    GLenum status=0;
+    const bool resources_ready=scene_color_texture_!=0&&scene_depth_buffer_!=0&&scene_framebuffer_!=0;
+    if(resources_ready){
+        glBindFramebuffer(GL_FRAMEBUFFER,scene_framebuffer_);
+        glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,scene_color_texture_,0);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,scene_depth_buffer_);
+        status=glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    }
+    const GLenum creation_error=glGetError();
     glBindFramebuffer(GL_FRAMEBUFFER,0);
     glBindTexture(GL_TEXTURE_2D,0);
     glBindRenderbuffer(GL_RENDERBUFFER,0);
-    if(status!=GL_FRAMEBUFFER_COMPLETE){
+    if(!resources_ready||status!=GL_FRAMEBUFFER_COMPLETE||creation_error!=GL_NO_ERROR){
         __android_log_print(ANDROID_LOG_WARN,"GlobalEngine",
-            "Dynamic-resolution target unavailable (status=0x%x); keeping native resolution",
-            static_cast<unsigned>(status));
+            "Dynamic-resolution target unavailable (status=0x%x error=0x%x); keeping native resolution",
+            static_cast<unsigned>(status),static_cast<unsigned>(creation_error));
         destroy_scene_target();
         scene_scaling_supported_=false;
         return false;
@@ -616,6 +628,59 @@ bool GlesRenderer::initialize(){
         __android_log_print(ANDROID_LOG_ERROR,"GlobalEngine","Program link failed: %s",link_log.c_str());
         glDeleteProgram(program_);program_=0;return false;
     }
+    // Optional full-screen reconstruction pass. If a mobile driver rejects it,
+    // the renderer retains the ordinary GLES linear blit as a safe fallback.
+    static constexpr char upscale_vs[]=
+        "#version 300 es\\n"
+        "out vec2 vUV;"
+        "void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));"
+        "vUV=p*0.5;gl_Position=vec4(p-1.0,0.0,1.0); }\\n";
+    static constexpr char upscale_fs[]=
+        "#version 300 es\\nprecision highp float;in vec2 vUV;"
+        "uniform sampler2D uSceneTexture;uniform vec2 uTexelSize;uniform float uSharpness;"
+        "out vec4 outColor;"
+        "void main(){vec2 uv=clamp(vUV,uTexelSize*0.5,vec2(1.0)-uTexelSize*0.5);"
+        "vec3 c=texture(uSceneTexture,uv).rgb;"
+        "vec3 n=texture(uSceneTexture,uv+vec2(0.0,uTexelSize.y)).rgb;"
+        "vec3 s=texture(uSceneTexture,uv-vec2(0.0,uTexelSize.y)).rgb;"
+        "vec3 e=texture(uSceneTexture,uv+vec2(uTexelSize.x,0.0)).rgb;"
+        "vec3 w=texture(uSceneTexture,uv-vec2(uTexelSize.x,0.0)).rgb;"
+        "vec3 low=min(c,min(min(n,s),min(e,w)));"
+        "vec3 high=max(c,max(max(n,s),max(e,w)));"
+        "vec3 sharpened=c+(c-(n+s+e+w)*0.25)*uSharpness;"
+        "sharpened=clamp(sharpened,low-vec3(0.02),high+vec3(0.02));"
+        "outColor=vec4(sharpened,1.0);}\\n";
+    const GLuint upscale_v=compile(GL_VERTEX_SHADER,upscale_vs);
+    const GLuint upscale_f=compile(GL_FRAGMENT_SHADER,upscale_fs);
+    if(upscale_v&&upscale_f){
+        upscale_program_=glCreateProgram();
+        if(upscale_program_){
+            glAttachShader(upscale_program_,upscale_v);
+            glAttachShader(upscale_program_,upscale_f);
+            glLinkProgram(upscale_program_);
+            GLint upscale_linked=0;
+            glGetProgramiv(upscale_program_,GL_LINK_STATUS,&upscale_linked);
+            if(upscale_linked!=GL_TRUE){
+                GLint log_size=0;
+                glGetProgramiv(upscale_program_,GL_INFO_LOG_LENGTH,&log_size);
+                std::string log(static_cast<std::size_t>(std::max(1,log_size)),'\\0');
+                glGetProgramInfoLog(upscale_program_,log_size,nullptr,log.data());
+                __android_log_print(ANDROID_LOG_WARN,"GlobalEngine",
+                    "Sharp upscale pass unavailable: %s",log.c_str());
+                glDeleteProgram(upscale_program_);
+                upscale_program_=0;
+            }
+        }
+    }
+    if(upscale_v)glDeleteShader(upscale_v);
+    if(upscale_f)glDeleteShader(upscale_f);
+    if(upscale_program_){
+        upscale_scene_location_=glGetUniformLocation(upscale_program_,"uSceneTexture");
+        upscale_texel_size_location_=glGetUniformLocation(upscale_program_,"uTexelSize");
+        upscale_sharpness_location_=glGetUniformLocation(upscale_program_,"uSharpness");
+        __android_log_print(ANDROID_LOG_INFO,"GlobalEngine","Edge-preserving upscale pass ready");
+    }
+
     mvp_location_=glGetUniformLocation(program_,"uMVP");
     view_location_=glGetUniformLocation(program_,"uView");
     light_mvp_location_=glGetUniformLocation(program_,"uLightMVP");
@@ -1178,7 +1243,7 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
     const Mat4 light_projection=orthographic(-72.0f,72.0f,-72.0f,72.0f,1.0f,240.0f);
     const Mat4 light_mvp=multiply(light_projection,light_view);
     const bool shadows_active=adaptive_shadows_enabled_&&environment.daylight>0.10f&&
-        shadow_depth_texture_!=0&&shadow_program_!=0&&dynamic_vertex_buffer_!=0&&
+        shadow_framebuffer_!=0&&shadow_depth_texture_!=0&&shadow_program_!=0&&dynamic_vertex_buffer_!=0&&
         light_mvp_location_>=0&&shadow_atmosphere_location_>=0&&
         shadow_map_location_>=0&&shadows_enabled_location_>=0;
 
@@ -1355,11 +1420,31 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
     const GLsizei dynamic_count=static_cast<GLsizei>(dynamic_vertices_.size()/10U);
     if(dynamic_count>0)glDrawArrays(GL_TRIANGLES,0,dynamic_count);
     if(scene_target_active){
-        glBindFramebuffer(GL_READ_FRAMEBUFFER,scene_framebuffer_);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
-        glBlitFramebuffer(0,0,render_width,render_height,0,0,width_,height_,
-            GL_COLOR_BUFFER_BIT,GL_LINEAR);
         glBindFramebuffer(GL_FRAMEBUFFER,0);
+        glViewport(0,0,width_,height_);
+        if(upscale_program_&&upscale_scene_location_>=0&&
+           upscale_texel_size_location_>=0&&upscale_sharpness_location_>=0){
+            glDisable(GL_DEPTH_TEST);
+            glDisable(GL_BLEND);
+            glUseProgram(upscale_program_);
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D,scene_color_texture_);
+            glUniform1i(upscale_scene_location_,0);
+            glUniform2f(upscale_texel_size_location_,
+                1.0f/static_cast<float>(render_width),1.0f/static_cast<float>(render_height));
+            const float sharpness=0.20f+(1.0f-current_render_scale_)*1.25f;
+            glUniform1f(upscale_sharpness_location_,sharpness);
+            glDrawArrays(GL_TRIANGLES,0,3);
+            glBindTexture(GL_TEXTURE_2D,0);
+            glEnable(GL_DEPTH_TEST);
+            glEnable(GL_BLEND);
+        }else{
+            glBindFramebuffer(GL_READ_FRAMEBUFFER,scene_framebuffer_);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
+            glBlitFramebuffer(0,0,render_width,render_height,0,0,width_,height_,
+                GL_COLOR_BUFFER_BIT,GL_LINEAR);
+            glBindFramebuffer(GL_FRAMEBUFFER,0);
+        }
         glViewport(0,0,width_,height_);
     }
     draw_hud(world,camera);
@@ -1378,8 +1463,10 @@ void GlesRenderer::shutdown(){
     if(shadow_depth_texture_)glDeleteTextures(1,&shadow_depth_texture_);
     if(program_)glDeleteProgram(program_);
     if(shadow_program_)glDeleteProgram(shadow_program_);
+    if(upscale_program_)glDeleteProgram(upscale_program_);
     dynamic_vertex_buffer_=0;hud_vertex_buffer_=0;control_vertex_buffer_=0;
-    shadow_framebuffer_=0;shadow_depth_texture_=0;program_=0;shadow_program_=0;
+    shadow_framebuffer_=0;shadow_depth_texture_=0;program_=0;shadow_program_=0;upscale_program_=0;
+    upscale_scene_location_=-1;upscale_texel_size_location_=-1;upscale_sharpness_location_=-1;
     mvp_location_=-1;view_location_=-1;light_mvp_location_=-1;
     lighting_location_=-1;camera_position_location_=-1;
     sun_direction_location_=-1;sun_color_location_=-1;ambient_color_location_=-1;
