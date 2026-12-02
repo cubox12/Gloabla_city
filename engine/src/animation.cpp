@@ -39,6 +39,28 @@ HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensi
             pose.head_yaw=0.030f*std::sin(phase*0.38f);
             break;
         }
+        case AnimationClip::Jump:
+            pose.left_hip_swing=-0.16f;pose.right_hip_swing=-0.16f;
+            pose.left_foot_lift=pose.right_foot_lift=0.13f;
+            pose.left_knee_bend=pose.right_knee_bend=0.62f;
+            pose.left_arm_swing=-0.34f;pose.right_arm_swing=-0.34f;
+            pose.left_arm_bend=pose.right_arm_bend=0.28f;
+            pose.body_bob=0.035f*std::sin(phase*0.5f);
+            pose.body_roll=0.018f*std::sin(phase*0.7f);
+            pose.torso_lean=-0.035f;pose.head_pitch=-0.025f;
+            break;
+        case AnimationClip::Land:{
+            const float compression=std::exp(-phase*3.6f)*amount;
+            pose.left_hip_swing=0.08f*compression;pose.right_hip_swing=0.08f*compression;
+            pose.left_knee_bend=0.78f*compression;pose.right_knee_bend=0.78f*compression;
+            pose.left_arm_swing=-0.20f*compression;pose.right_arm_swing=-0.20f*compression;
+            pose.left_arm_bend=pose.right_arm_bend=0.12f*compression;
+            pose.torso_lean=0.13f*compression;pose.torso_pitch=0.045f*compression;
+            pose.body_bob=-0.055f*compression;
+            pose.body_roll=0.025f*std::sin(phase*2.0f)*compression;
+            pose.head_pitch=0.055f*compression;
+            break;
+        }
         case AnimationClip::Sit:
             pose.left_hip_swing=pose.right_hip_swing=0.28f;
             pose.left_knee_bend=pose.right_knee_bend=0.30f;
@@ -111,6 +133,22 @@ HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensi
             pose.head_pitch=0.012f*std::sin(phase*0.27f);
             break;
     }
+    return pose;
+}
+HumanoidPose blend_humanoid_pose(const HumanoidPose&from,const HumanoidPose&to,float blend) noexcept {
+    const float t=std::max(0.0f,std::min(1.0f,blend)),inv=1.0f-t;
+    HumanoidPose pose{};
+#define GE_BLEND_POSE_FIELD(field) pose.field=from.field*inv+to.field*t
+    GE_BLEND_POSE_FIELD(body_bob);GE_BLEND_POSE_FIELD(body_roll);GE_BLEND_POSE_FIELD(pelvis_sway);
+    GE_BLEND_POSE_FIELD(torso_pitch);GE_BLEND_POSE_FIELD(torso_twist);GE_BLEND_POSE_FIELD(head_pitch);
+    GE_BLEND_POSE_FIELD(left_hip_swing);GE_BLEND_POSE_FIELD(right_hip_swing);
+    GE_BLEND_POSE_FIELD(left_foot_lift);GE_BLEND_POSE_FIELD(right_foot_lift);
+    GE_BLEND_POSE_FIELD(left_arm_swing);GE_BLEND_POSE_FIELD(right_arm_swing);
+    GE_BLEND_POSE_FIELD(left_arm_bend);GE_BLEND_POSE_FIELD(right_arm_bend);
+    GE_BLEND_POSE_FIELD(left_knee_bend);GE_BLEND_POSE_FIELD(right_knee_bend);
+    GE_BLEND_POSE_FIELD(left_foot_pitch);GE_BLEND_POSE_FIELD(right_foot_pitch);
+    GE_BLEND_POSE_FIELD(torso_lean);GE_BLEND_POSE_FIELD(head_yaw);
+#undef GE_BLEND_POSE_FIELD
     return pose;
 }
 } // namespace global_engine

@@ -539,7 +539,19 @@ bool GlesRenderer::initialize(){
         "if(vegetation>0.01){"
         "foliageGrain=hash31(floor(vWorldPosition*vec3(15.0,13.0,15.0)));"
         "albedo*=1.0+(foliageGrain-0.5)*0.13;}"
-        "if(wall>0.01||asphalt>0.01||vegetation>0.01){"
+        "float characterSurface=(1.0-wall)*(1.0-asphalt)*(1.0-vegetation)*(1.0-glass);"
+        "float skinMask=smoothstep(0.045,0.17,albedo.r-albedo.b)*smoothstep(0.015,0.13,albedo.g-albedo.b)*"
+        "(1.0-smoothstep(0.32,0.53,luminance))*characterSurface;"
+        "float hairMask=(1.0-smoothstep(0.10,0.30,luminance))*smoothstep(0.005,0.035,chroma)*"
+        "characterSurface*(1.0-skinMask);"
+        "float fabricMask=characterSurface*(1.0-skinMask)*(1.0-hairMask);"
+        "float skinPores=valueNoise(vWorldPosition*vec3(58.0,76.0,58.0));"
+        "float fabricWeave=0.5+0.5*sin(vWorldPosition.x*92.0)*sin(vWorldPosition.y*118.0);"
+        "float hairFibres=0.5+0.5*sin((vWorldPosition.x*0.82+vWorldPosition.z*0.46+vWorldPosition.y*0.28)*185.0);"
+        "albedo*=1.0+(skinPores-0.5)*0.040*skinMask+(fabricWeave-0.5)*0.032*fabricMask+"
+        "(hairFibres-0.5)*0.052*hairMask;"
+        "surfaceHeight+=(skinPores-0.5)*0.0045*skinMask+(fabricWeave-0.5)*0.003*fabricMask;"
+        "if(wall>0.01||asphalt>0.01||vegetation>0.01){
         "float broadGrain=hash31(floor(vWorldPosition*vec3(8.0,19.0,8.0)));"
         "float fineGrain=hash31(floor(vWorldPosition*vec3(43.0,71.0,43.0)));"
         "float grainStrength=0.025+0.060*asphalt+0.028*vegetation;"
@@ -551,9 +563,11 @@ bool GlesRenderer::initialize(){
         "vec3 V=normalize(uCameraPosition-vWorldPosition);"
         "vec3 L=normalize(uSunDirection);vec3 H=normalize(L+V);"
         "float diffuse=max(dot(N,L),0.0);float hemisphere=clamp(0.5+0.5*N.y,0.0,1.0);"
-        "float roughness=clamp(mix(0.91,0.24,glass)+wall*(plaster-0.5)*0.12+asphalt*(asphaltPatch-0.5)*0.08-uEnvironment.z*asphalt*0.56,0.12,0.98);"
+        "float roughness=clamp(mix(0.91,0.24,glass)+wall*(plaster-0.5)*0.12+asphalt*(asphaltPatch-0.5)*0.08-"
+        "uEnvironment.z*asphalt*0.56-skinMask*0.14-hairMask*0.28+fabricMask*0.025,0.12,0.98);"
         "float specularPower=mix(6.0,84.0,1.0-roughness);"
-        "float specular=pow(max(dot(N,H),0.0),specularPower)*(0.018+0.22*glass+0.018*asphalt);"
+        "float specular=pow(max(dot(N,H),0.0),specularPower)*(0.018+0.22*glass+0.018*asphalt+"
+        "skinMask*0.028+hairMask*0.042);"
         "float shadow=1.0;"
         "if(uShadowsEnabled>0.5){vec3 sc=vShadowPosition.xyz/max(vShadowPosition.w,0.00001);sc=sc*0.5+0.5;"
         "if(sc.x>0.002&&sc.x<0.998&&sc.y>0.002&&sc.y<0.998&&sc.z>0.0&&sc.z<1.0){"
@@ -568,6 +582,8 @@ bool GlesRenderer::initialize(){
         "mix(vec3(0.025,0.020,0.016),uSkyHorizon*0.11,hemisphere);"
         "float wetSpec=asphalt*uEnvironment.z*0.34;"
         "vec3 lit=albedo*(ambient+uSunColor*diffuse*mix(0.38,1.0,shadow))+vec3(specular+wetSpec*pow(max(dot(N,H),0.0),28.0))*mix(0.50,1.0,shadow);"
+        "float skinBacklight=pow(max(dot(-N,L),0.0),2.0);"
+        "lit+=albedo*vec3(1.0,0.42,0.27)*skinMask*skinBacklight*0.055;"
         "vec3 reflectedDirection=reflect(-V,N);"
         "float waterRipple=sin(vWorldPosition.x*0.43+vWorldPosition.z*0.31+uAtmosphere.w*6.2831)*0.025*uAtmosphere.z;"
         "reflectedDirection=normalize(reflectedDirection+vec3(uAtmosphere.x,waterRipple,uAtmosphere.y)*0.035);"
@@ -1114,6 +1130,14 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
     disk(action_x,action_y,action_radius*0.70f,{0.60f,0.84f,0.86f,0.80f});
     disk(action_x,action_y,action_radius*0.48f,{0.035f,0.10f,0.12f,0.92f});
     if(!world.player_in_vehicle()){
+        const VirtualButtonLayout jump_button=virtual_jump_button_layout(width_,height_);
+        const float jx=jump_button.center_x,jy=jump_button.center_y,jr=jump_button.radius;
+        disk(jx,jy+2.0f,jr*1.10f,{0.005f,0.018f,0.026f,0.34f});
+        disk(jx,jy,jr*0.98f,{0.17f,0.48f,0.31f,0.82f});
+        disk(jx,jy,jr*0.70f,{0.72f,0.91f,0.75f,0.88f});
+        control_rect(jx-jr*0.31f,jy-jr*0.10f,jr*0.18f,jr*0.35f,{0.035f,0.18f,0.10f,0.95f});
+        control_rect(jx+jr*0.13f,jy-jr*0.10f,jr*0.18f,jr*0.35f,{0.035f,0.18f,0.10f,0.95f});
+        control_rect(jx-jr*0.21f,jy-jr*0.25f,jr*0.42f,jr*0.15f,{0.035f,0.18f,0.10f,0.95f});
         const VirtualButtonLayout combat_button=virtual_combat_button_layout(width_,height_);
         const float cx=combat_button.center_x,cy=combat_button.center_y,cr=combat_button.radius;
         const Color combat_color=world.player_combat_ready()?Color{0.96f,0.43f,0.12f,0.88f}:
@@ -1153,7 +1177,7 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
         current_render_scale_=1.0f;
     }
     const Vec3 player=world.player_position();
-    const Vec3 target{player.x,1.0f,player.z};
+    const Vec3 target{player.x,1.0f+player.y*0.62f,player.z};
     const float horizontal=camera.distance*std::cos(camera.pitch);
     const Vec3 eye{target.x+std::sin(camera.yaw)*horizontal,
         target.y+std::sin(camera.pitch)*camera.distance,

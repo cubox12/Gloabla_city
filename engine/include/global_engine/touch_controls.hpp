@@ -36,6 +36,11 @@ inline VirtualButtonLayout virtual_combat_button_layout(int width,int height) no
     return {action.center_x-action.radius*2.10f,
             action.center_y-action.radius*1.92f,action.radius*0.94f};
 }
+inline VirtualButtonLayout virtual_jump_button_layout(int width,int height) noexcept {
+    const VirtualButtonLayout action=virtual_action_button_layout(width,height);
+    return {action.center_x+action.radius*0.34f,
+            action.center_y-action.radius*2.48f,action.radius*0.90f};
+}
 
 inline bool is_virtual_button_touch(float x,float y,const VirtualButtonLayout&layout,
                                     float hit_scale=1.30f) noexcept {

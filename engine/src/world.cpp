@@ -191,6 +191,9 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
             ellipsoid(eye_center,{0.031f,0.025f,0.016f},eye_white,face_yaw);
             ellipsoid(eye_center+f*0.014f,{0.015f,0.017f,0.010f},iris,face_yaw);
             ellipsoid(eye_center+f*0.022f,{0.007f,0.010f,0.006f},pupil,face_yaw);
+            if(protagonist)
+                ellipsoid(eye_center+f*0.029f+Vec3{0,0.008f,0},
+                    {0.0045f,0.005f,0.0035f},{0.98f,0.97f,0.89f,1},face_yaw);
             ellipsoid(p+f*0.108f+right*(side*0.053f)+Vec3{0,1.846f+bob,0},
                 {0.039f,0.010f,0.014f},hair,face_yaw);
             ellipsoid(p+right*(side*0.145f)+Vec3{0,1.78f+bob,0},
@@ -297,6 +300,28 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
         }
     }
 
+    if(protagonist){
+        const Color seam{0.055f,0.20f,0.37f,1.0f};
+        const Color highlight{0.29f,0.48f,0.68f,1.0f};
+        // Layered collar, stitched placket and small buttons on Nico's shirt.
+        softbox(p+f*0.157f+right*(-0.074f)+Vec3{0,1.535f+bob,0},
+            {0.070f,0.050f,0.022f},highlight,body_yaw);
+        softbox(p+f*0.157f+right*0.074f+Vec3{0,1.535f+bob,0},
+            {0.070f,0.050f,0.022f},highlight,body_yaw);
+        softbox(p+f*0.171f+Vec3{0,1.305f+bob,0},
+            {0.018f,0.205f,0.012f},seam,body_yaw);
+        for(float button_y:{1.43f,1.32f,1.21f})
+            ellipsoid(p+f*0.187f+Vec3{0,button_y+bob,0},
+                {0.009f,0.009f,0.006f},{0.70f,0.76f,0.79f,1},body_yaw);
+        // Belt edge, buckle and pocket seams break up the trouser silhouette.
+        softbox(p+f*0.137f+Vec3{0,0.985f+bob,0},
+            {0.19f,0.026f,0.014f},{0.055f,0.075f,0.10f,1},body_yaw);
+        softbox(p+f*0.155f+Vec3{0,0.985f+bob,0},
+            {0.038f,0.030f,0.012f},{0.67f,0.56f,0.32f,1},body_yaw);
+        for(float side:{-1.0f,1.0f})
+            softbox(p+right*(side*0.105f)+f*0.127f+Vec3{0,0.825f+bob,0},
+                {0.055f,0.009f,0.010f},{0.075f,0.095f,0.12f,1},body_yaw);
+    }
     // Separate thighs and shins animate around the hip and knee, not as rigid blocks.
     const Vec3 left_hip=p+right*(-0.12f-pose.pelvis_sway*0.12f)+f*(swing*0.18f)+Vec3{0,0.94f+bob,0};
     const Vec3 left_knee=p+right*(-0.13f)+f*swing+Vec3{0,0.52f+left_lift*0.30f+pose.left_knee_bend*0.18f,0};

@@ -69,6 +69,9 @@ int main(){
     assert(std::abs(idle_a.head_yaw-idle_b.head_yaw)>0.02f);
     const HumanoidPose walk_pose=evaluate_humanoid_pose(AnimationClip::Walk,1.5707963f,1.0f);
     const HumanoidPose run_pose=evaluate_humanoid_pose(AnimationClip::Run,1.5707963f,1.0f);
+    const HumanoidPose jump_pose=evaluate_humanoid_pose(AnimationClip::Jump,0.8f,1.0f);
+    const HumanoidPose land_pose=evaluate_humanoid_pose(AnimationClip::Land,0.2f,1.0f);
+    const HumanoidPose blended_stride=blend_humanoid_pose(walk_pose,run_pose,0.5f);
     const HumanoidPose work_pose=evaluate_humanoid_pose(AnimationClip::Work,1.5707963f,1.0f);
     const HumanoidPose sit_pose=evaluate_humanoid_pose(AnimationClip::Sit,1.5707963f,1.0f);
     const HumanoidPose sleep_pose=evaluate_humanoid_pose(AnimationClip::Sleep,1.5707963f,1.0f);
@@ -78,6 +81,10 @@ int main(){
     assert(run_pose.left_arm_bend>walk_pose.left_arm_bend);
     assert(run_pose.torso_lean>walk_pose.torso_lean);
     assert(std::abs(run_pose.left_foot_pitch)>std::abs(walk_pose.left_foot_pitch));
+    assert(jump_pose.left_knee_bend>walk_pose.left_knee_bend);
+    assert(land_pose.left_knee_bend>walk_pose.left_knee_bend);
+    assert(blended_stride.left_hip_swing>walk_pose.left_hip_swing&&
+           blended_stride.left_hip_swing<run_pose.left_hip_swing);
     assert(work_pose.left_arm_swing!=0.0f&&work_pose.right_arm_swing!=0.0f);
     assert(sit_pose.left_knee_bend>0.0f&&sit_pose.right_knee_bend>0.0f);
     assert(sleep_pose.body_bob>0.0f);
@@ -125,6 +132,13 @@ int main(){
     assert(!is_virtual_button_touch(action_button.center_x,action_button.center_y,combat_button));
     const VirtualButtonLayout portrait_action=virtual_action_button_layout(720,1280);
     assert(portrait_action.center_x<720.0f&&portrait_action.center_y<1280.0f);
+    const VirtualButtonLayout jump_button=virtual_jump_button_layout(720,1280);
+    const VirtualButtonLayout portrait_combat=virtual_combat_button_layout(720,1280);
+    assert(jump_button.center_x>0.0f&&jump_button.center_x<720.0f);
+    assert(jump_button.center_y>0.0f&&jump_button.center_y<1280.0f);
+    assert(!is_virtual_button_touch(jump_button.center_x,jump_button.center_y,portrait_action));
+    assert(!is_virtual_button_touch(jump_button.center_x,jump_button.center_y,portrait_combat));
+    assert(is_virtual_button_touch(jump_button.center_x,jump_button.center_y,jump_button,0.90f));
 
     CityWorld world;
     assert(world.streaming_stats().active_chunks==25);
@@ -172,6 +186,19 @@ int main(){
     for(int i=0;i<24;++i)running_world.update(1.0f/60.0f,{0.0f,0.0f,false});
     assert(running_world.player_speed_mps()<sprint_speed);
     assert(!running_world.player_running());
+    CityWorld jumping_world;
+    jumping_world.update(1.0f/60.0f,{0.0f,-1.0f,true});
+    assert(jumping_world.jump());
+    assert(jumping_world.player_airborne());
+    assert(!jumping_world.jump());
+    for(int i=0;i<16;++i)jumping_world.update(1.0f/60.0f,{0.0f,-1.0f,true});
+    assert(jumping_world.player_position().y>0.8f);
+    assert(jumping_world.player_airborne());
+    for(int i=0;i<60&&jumping_world.player_airborne();++i)
+        jumping_world.update(1.0f/60.0f,{0.0f,0.0f,false});
+    assert(!jumping_world.player_airborne());
+    assert(std::abs(jumping_world.player_position().y)<1.0e-5f);
+    assert(jumping_world.player_land_blend()>0.0f);
     assert(world.ambient_npc_count()==8);
     assert(world.streaming_stats().world_chunks_per_axis==96);
     assert(world.ambient_npc_curiosity(4)>world.ambient_npc_curiosity(3));

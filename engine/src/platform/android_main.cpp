@@ -22,7 +22,7 @@
 namespace {
 using namespace global_engine;
 using namespace global_engine::platform;
-struct Touch { float x{0.0f},y{0.0f}; bool joystick{false},action{false},combat{false},camera{false}; };
+struct Touch { float x{0.0f},y{0.0f}; bool joystick{false},action{false},combat{false},jump{false},camera{false}; };
 
 void speak_system_voice(ANativeActivity* activity,const char* text,int speaker){
     if(!activity||!activity->vm||!activity->clazz||!text||!*text)return;
@@ -334,6 +334,10 @@ int32_t input(android_app* app,AInputEvent* e) {
         if(a==AKEY_EVENT_ACTION_DOWN||a==AKEY_EVENT_ACTION_UP){
             const int key=AKeyEvent_getKeyCode(e);
             if(key==AKEYCODE_SPACE&&a==AKEY_EVENT_ACTION_DOWN){
+                (void)s->world.jump();return 1;
+            }
+            if((key==AKEYCODE_F||key==AKEYCODE_CONTROL_LEFT||key==AKEYCODE_CONTROL_RIGHT)&&
+               a==AKEY_EVENT_ACTION_DOWN){
                 if(s->world.attack())s->audio.play(8);
                 return 1;
             }
@@ -351,12 +355,15 @@ int32_t input(android_app* app,AInputEvent* e) {
         const bool joystick=s->joystick_pointer<0&&is_virtual_stick_touch(x,y,s->width,s->height);
         const VirtualButtonLayout action_button=virtual_action_button_layout(s->width,s->height);
         const VirtualButtonLayout combat_button=virtual_combat_button_layout(s->width,s->height);
+        const VirtualButtonLayout jump_button=virtual_jump_button_layout(s->width,s->height);
         const bool combat=!joystick&&is_virtual_button_touch(x,y,combat_button);
         const bool action=!joystick&&!combat&&is_virtual_button_touch(x,y,action_button);
-        const bool camera=!joystick&&!action&&!combat&&x>=static_cast<float>(s->width)*0.44f;
-        s->touches[id]={x,y,joystick,action,combat,camera};
+        const bool jump=!joystick&&!combat&&!action&&is_virtual_button_touch(x,y,jump_button,0.90f);
+        const bool camera=!joystick&&!action&&!combat&&!jump&&x>=static_cast<float>(s->width)*0.44f;
+        s->touches[id]={x,y,joystick,action,combat,jump,camera};
         if(action)(void)s->world.interact();
         if(combat&&s->world.attack())s->audio.play(8);
+        if(jump)(void)s->world.jump();
         if(joystick){
             s->joystick_pointer=id;
             apply_joystick(*s,x,y);

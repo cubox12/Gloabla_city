@@ -94,6 +94,9 @@ public:
     const Vec3& player_position() const noexcept { return player_position_; }
     float player_speed_mps() const noexcept;
     bool player_running() const noexcept { return player_running_; }
+    bool player_airborne() const noexcept { return !player_on_ground_; }
+    float player_land_blend() const noexcept { return player_land_timer_/0.24f; }
+    bool jump() noexcept;
     std::size_t static_box_count() const noexcept { return streaming_stats_.resident_boxes; }
     std::size_t building_count() const noexcept { return active_building_count_; }
     bool player_intersects_building() const noexcept;
@@ -266,6 +269,9 @@ private:
     Vec3 player_facing_{0.0f,0.0f,-1.0f};
     float player_animation_phase_{0.0f};
     float player_turn_amount_{0.0f};
+    float player_vertical_velocity_{0.0f};
+    float player_land_timer_{0.0f};
+    bool player_on_ground_{true};
     bool player_running_{false};
     Vec3 vehicle_position_{96.0f, 0.0f, -6.0f};
     Vec3 mission_target_{96.0f, 0.0f, -6.0f};
