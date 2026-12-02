@@ -2,6 +2,7 @@
 #include "global_engine/navigation.hpp"
 #include "global_engine/animation.hpp"
 #include "global_engine/touch_controls.hpp"
+#include "global_engine/keyboard_controls.hpp"
 #include "global_engine/adaptive_quality.hpp"
 #include <cassert>
 #include <cmath>
@@ -11,6 +12,35 @@
 
 int main(){
     using namespace global_engine;
+
+    // Keyboard aliases and opposing keys remain independent on key-up.
+    KeyboardControls keyboard;
+    keyboard.set(KeyboardKey::A,true);
+    keyboard.set(KeyboardKey::D,true);
+    assert(keyboard.movement().move_x==0.0f);
+    keyboard.set(KeyboardKey::A,false);
+    assert(keyboard.movement().move_x==1.0f);
+    keyboard.set(KeyboardKey::W,true);
+    keyboard.set(KeyboardKey::Up,true);
+    keyboard.set(KeyboardKey::W,false);
+    assert(keyboard.movement().move_z==-1.0f);
+    keyboard.set(KeyboardKey::Up,false);
+    assert(keyboard.movement().move_z==0.0f);
+    keyboard.set(KeyboardKey::S,true);
+    keyboard.set(KeyboardKey::Down,true);
+    keyboard.set(KeyboardKey::S,false);
+    assert(keyboard.movement().move_z==1.0f);
+    keyboard.set(KeyboardKey::ShiftLeft,true);
+    keyboard.set(KeyboardKey::ShiftRight,true);
+    keyboard.set(KeyboardKey::ShiftLeft,false);
+    assert(keyboard.movement().sprint);
+    keyboard.set(KeyboardKey::ShiftRight,false);
+    assert(!keyboard.movement().sprint);
+    keyboard.reset();
+    const KeyboardMovement cleared_keyboard=keyboard.movement();
+    assert(cleared_keyboard.move_x==0.0f&&cleared_keyboard.move_z==0.0f&&
+           !cleared_keyboard.sprint);
+
 
     // Ignore one-off stalls, lower quality on sustained slow frames, and restore
     // it only after sustained headroom. These timings are deterministic inputs.

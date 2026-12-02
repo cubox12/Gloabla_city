@@ -1,5 +1,6 @@
 #include "gles_renderer.hpp"
 #include "global_engine/touch_controls.hpp"
+#include "global_engine/keyboard_controls.hpp"
 #include <android/input.h>
 #include <android/log.h>
 #include <android/native_window.h>
@@ -187,7 +188,7 @@ struct AudioFeedback {
     }
 };
 struct State {
-    CityWorld world; CameraState camera; GlesRenderer renderer; InputState input; AudioFeedback audio;
+    CityWorld world; CameraState camera; GlesRenderer renderer; InputState input; KeyboardControls keyboard; AudioFeedback audio;
     EGLDisplay display{EGL_NO_DISPLAY}; EGLSurface surface{EGL_NO_SURFACE};
     EGLContext context{EGL_NO_CONTEXT}; int width{1},height{1};
     bool ready{false};
@@ -314,18 +315,23 @@ void command(android_app* app,int32_t cmd) {
         s->width=ANativeWindow_getWidth(app->window);s->height=ANativeWindow_getHeight(app->window);
         s->renderer.resize(s->width,s->height);
     } else if(cmd==APP_CMD_LOST_FOCUS||cmd==APP_CMD_PAUSE){
-        s->touches.clear();reset_joystick(*s);s->input={};
+        s->touches.clear();reset_joystick(*s);s->input={};s->keyboard.reset();
         s->last=std::chrono::steady_clock::now();
     } else if(cmd==APP_CMD_RESUME){
         s->last=std::chrono::steady_clock::now();
     }
 }
 void key_input(State& s,int key,bool down) {
-    if(key==AKEYCODE_SHIFT_LEFT||key==AKEYCODE_SHIFT_RIGHT)s.input.sprint=down;
-    if(key==AKEYCODE_A||key==AKEYCODE_DPAD_LEFT)s.input.move_x=down?-1.0f:0.0f;
-    if(key==AKEYCODE_D||key==AKEYCODE_DPAD_RIGHT)s.input.move_x=down?1.0f:0.0f;
-    if(key==AKEYCODE_W||key==AKEYCODE_DPAD_UP)s.input.move_z=down?-1.0f:0.0f;
-    if(key==AKEYCODE_S||key==AKEYCODE_DPAD_DOWN)s.input.move_z=down?1.0f:0.0f;
+    if(key==AKEYCODE_W)s.keyboard.set(KeyboardKey::W,down);
+    if(key==AKEYCODE_A)s.keyboard.set(KeyboardKey::A,down);
+    if(key==AKEYCODE_S)s.keyboard.set(KeyboardKey::S,down);
+    if(key==AKEYCODE_D)s.keyboard.set(KeyboardKey::D,down);
+    if(key==AKEYCODE_DPAD_UP)s.keyboard.set(KeyboardKey::Up,down);
+    if(key==AKEYCODE_DPAD_DOWN)s.keyboard.set(KeyboardKey::Down,down);
+    if(key==AKEYCODE_DPAD_LEFT)s.keyboard.set(KeyboardKey::Left,down);
+    if(key==AKEYCODE_DPAD_RIGHT)s.keyboard.set(KeyboardKey::Right,down);
+    if(key==AKEYCODE_SHIFT_LEFT)s.keyboard.set(KeyboardKey::ShiftLeft,down);
+    if(key==AKEYCODE_SHIFT_RIGHT)s.keyboard.set(KeyboardKey::ShiftRight,down);
 }
 int32_t input(android_app* app,AInputEvent* e) {
     auto* s=static_cast<State*>(app->userData);if(!s)return 0;
@@ -387,7 +393,7 @@ int32_t input(android_app* app,AInputEvent* e) {
     if(mask==AMOTION_EVENT_ACTION_UP||mask==AMOTION_EVENT_ACTION_POINTER_UP||
        mask==AMOTION_EVENT_ACTION_CANCEL){
         if(mask==AMOTION_EVENT_ACTION_CANCEL){
-            s->touches.clear();reset_joystick(*s);s->input={};
+            s->touches.clear();reset_joystick(*s);s->input={};s->keyboard.reset();
         }else{
             const std::size_t i=static_cast<std::size_t>((action&AMOTION_EVENT_ACTION_POINTER_INDEX_MASK)>>
                 AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT);
@@ -419,11 +425,16 @@ extern "C" void android_main(android_app* app) {
             const auto now=frame_begin;
             const float dt=std::max(0.0f,std::min(0.05f,std::chrono::duration<float>(now-s.last).count()));s.last=now;
             const MissionStage previous_stage=s.world.mission_stage();
+            const KeyboardMovement keyboard_movement=s.keyboard.movement();
+            const bool touch_joystick_active=s.joystick_pointer>=0;
+            const float input_move_x=touch_joystick_active?s.input.move_x:keyboard_movement.move_x;
+            const float input_move_z=touch_joystick_active?s.input.move_z:keyboard_movement.move_z;
+            const bool sprint_input=touch_joystick_active?s.input.sprint:keyboard_movement.sprint;
             const WorldMovement movement=camera_relative_movement(
-                s.input.move_x,s.input.move_z,s.camera.yaw);
+                input_move_x,input_move_z,s.camera.yaw);
             const InputState world_input=s.world.player_in_vehicle()?
-                InputState{s.input.move_x,s.input.move_z,false}:
-                InputState{movement.move_x,movement.move_z,s.input.sprint};
+                InputState{input_move_x,input_move_z,false}:
+                InputState{movement.move_x,movement.move_z,sprint_input};
             s.world.update(dt,world_input);
             const std::uint32_t voice_event=s.world.voice_event_id();
             if(voice_event!=s.last_voice_event){
@@ -474,7 +485,7 @@ extern "C" void android_main(android_app* app) {
                 if(current_stage==MissionStage::DeliverPackage)s.audio.play(0);
                 else if(current_stage==MissionStage::Completed)s.audio.play(1);
                 s.step_elapsed=0.0f;
-            }else if(!s.world.cinematic_active()&&std::abs(s.input.move_x)+std::abs(s.input.move_z)>0.25f){
+            }else if(!s.world.cinematic_active()&&std::abs(input_move_x)+std::abs(input_move_z)>0.25f){
                 s.step_elapsed+=dt;
                 if(s.step_elapsed>=0.46f){s.audio.play(2);s.step_elapsed=0.0f;}
             }else s.step_elapsed=0.0f;
