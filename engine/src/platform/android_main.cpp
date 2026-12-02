@@ -336,7 +336,7 @@ int32_t input(android_app* app,AInputEvent* e) {
             if(key==AKEYCODE_SPACE&&a==AKEY_EVENT_ACTION_DOWN){
                 (void)s->world.jump();return 1;
             }
-            if((key==AKEYCODE_F||key==AKEYCODE_CONTROL_LEFT||key==AKEYCODE_CONTROL_RIGHT)&&
+            if((key==AKEYCODE_F||key==AKEYCODE_CTRL_LEFT||key==AKEYCODE_CTRL_RIGHT)&&
                a==AKEY_EVENT_ACTION_DOWN){
                 if(s->world.attack())s->audio.play(8);
                 return 1;

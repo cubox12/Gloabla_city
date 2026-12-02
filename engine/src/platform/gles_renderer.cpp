@@ -551,7 +551,7 @@ bool GlesRenderer::initialize(){
         "albedo*=1.0+(skinPores-0.5)*0.040*skinMask+(fabricWeave-0.5)*0.032*fabricMask+"
         "(hairFibres-0.5)*0.052*hairMask;"
         "surfaceHeight+=(skinPores-0.5)*0.0045*skinMask+(fabricWeave-0.5)*0.003*fabricMask;"
-        "if(wall>0.01||asphalt>0.01||vegetation>0.01){
+        "if(wall>0.01||asphalt>0.01||vegetation>0.01){"
         "float broadGrain=hash31(floor(vWorldPosition*vec3(8.0,19.0,8.0)));"
         "float fineGrain=hash31(floor(vWorldPosition*vec3(43.0,71.0,43.0)));"
         "float grainStrength=0.025+0.060*asphalt+0.028*vegetation;"
