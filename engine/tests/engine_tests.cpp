@@ -384,6 +384,10 @@ int main(){
     const Vec3 panic_start=combat_world.ambient_npc_position(0);
     for(int i=0;i<120;++i)combat_world.update(1.0f/60.0f,{0,0});
     const Vec3 panic_after=combat_world.ambient_npc_position(0);
+    std::cout<<"PANIC_DIAG start="<<panic_start.x<<","<<panic_start.z
+             <<" end="<<panic_after.x<<","<<panic_after.z
+             <<" player="<<combat_world.player_position().x<<","<<combat_world.player_position().z
+             <<" active="<<combat_world.ambient_npc_panicking(0)<<std::endl;
     assert(std::sqrt((panic_after.x-panic_start.x)*(panic_after.x-panic_start.x)+
         (panic_after.z-panic_start.z)*(panic_after.z-panic_start.z))>1.0f);
     bool police_arrested=false;
@@ -563,7 +567,7 @@ int main(){
             const float delta=destination-value;
             if(std::abs(delta)<=1.35f)break;
             const float direction=delta>0.0f?1.0f:-1.0f;
-            world.update(1.0f/60.0f,along_x?InputState{direction,0.0f}:InputState{0.0f,direction});
+            world.update(1.0f/60.0f,along_x?InputState{direction,0.0f,true}:InputState{0.0f,direction,true});
         }
         // Let velocity settle before turning at an intersection.
         for(int step=0;step<30;++step)world.update(1.0f/60.0f,{0,0});
