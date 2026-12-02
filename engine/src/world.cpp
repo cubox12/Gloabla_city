@@ -2680,8 +2680,8 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         const float dz=ped.position.z-player_position_.z;
         const float distance_squared=dx*dx+dz*dz;
         if(distance_squared>112.0f*112.0f)continue;
-        if(distance_squared<44.0f*44.0f)
-            contact_shadow(ped.position,0.39f,0.30f,0.20f);
+        if(distance_squared<28.0f*28.0f)
+            contact_shadow(ped.position,0.39f,0.30f,0.18f);
         const AnimationClip clip=ped.pause_timer>0.0f?AnimationClip::Idle:AnimationClip::Walk;
         // Background walkers keep the compact mesh at every distance; their
         // moving pose and palette remain unique, while resident characters own
