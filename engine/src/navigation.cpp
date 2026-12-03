@@ -147,14 +147,29 @@ bool CityNavigation::find_path(const Vec3& start,const Vec3& goal,
         if(cursor==start_index)break;
     }
     if(reverse.empty()||reverse.back()!=start_index)return false;
-    output.reserve(reverse.size()+2U);
+    output.reserve(std::min(reverse.size()+2U,32U));
     output.push_back(start);
-    for(auto it=reverse.rbegin();it!=reverse.rend();++it){
-        const int x=*it%width,z=*it/width;
-        const Vec3 point{world_x(x),0.0f,world_z(z)};
-        const Vec3& previous=output.back();
-        if(std::abs(previous.x-point.x)+std::abs(previous.z-point.z)>cell_size*0.35f)
-            output.push_back(point);
+    if(reverse.size()>2U){
+        auto path_it=reverse.rbegin();
+        int previous=*path_it++;
+        int current=*path_it++;
+        int direction_x=(current%width)-(previous%width);
+        int direction_z=(current/width)-(previous/width);
+        for(;path_it!=reverse.rend();++path_it){
+            const int next=*path_it;
+            const int next_direction_x=(next%width)-(current%width);
+            const int next_direction_z=(next/width)-(current/width);
+            if(next_direction_x!=direction_x||next_direction_z!=direction_z){
+                const Vec3 corner{world_x(current%width),0.0f,world_z(current/width)};
+                const Vec3& last=output.back();
+                if(std::abs(last.x-corner.x)+std::abs(last.z-corner.z)>cell_size*0.35f)
+                    output.push_back(corner);
+            }
+            previous=current;
+            current=next;
+            direction_x=next_direction_x;
+            direction_z=next_direction_z;
+        }
     }
     if(std::abs(output.back().x-goal.x)+std::abs(output.back().z-goal.z)>0.1f)
         output.push_back(goal);

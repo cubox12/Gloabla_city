@@ -79,6 +79,17 @@ int main(){
     std::vector<Vec3> door_path;
     assert(CityNavigation::find_path({5.0f,0.0f,5.0f},{5.0f,0.0f,-5.0f},
         room_obstacles,room_portals,door_path));
+    assert(door_path.size()<=3U);
+
+    // Long straight and diagonal trips collapse to their endpoints.
+    std::vector<Vec3> straight_path,diagonal_path;
+    assert(CityNavigation::find_path({0.0f,0.0f,0.0f},{30.0f,0.0f,0.0f},
+        {},{},straight_path));
+    assert(straight_path.size()==2U);
+    assert(straight_path.front().x==0.0f&&straight_path.back().x==30.0f);
+    assert(CityNavigation::find_path({0.0f,0.0f,0.0f},{30.0f,0.0f,30.0f},
+        {},{},diagonal_path));
+    assert(diagonal_path.size()==2U);
     bool crossed_front_door=false;
     for(std::size_t i=1;i<door_path.size();++i){
         const Vec3&a=door_path[i-1U];const Vec3&b=door_path[i];
