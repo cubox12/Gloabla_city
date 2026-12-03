@@ -1322,6 +1322,47 @@ void CityWorld::reset(){
     assign_player_home();
     initialize_ambient_npcs();
     initialize_traffic_vehicles();
+    render_interpolation_=1.0f;
+    capture_render_previous_state();
+}
+void CityWorld::capture_render_previous_state() noexcept {
+    previous_player_position_=player_position_;
+    previous_player_facing_=player_facing_;
+    previous_player_animation_phase_=player_animation_phase_;
+    previous_player_vehicle_position_=player_vehicle_position_;
+    previous_player_vehicle_heading_=player_vehicle_heading_;
+    previous_police_position_=police_position_;
+    previous_police_heading_=police_heading_;
+    for(std::size_t i=0;i<ambient_npcs_.size();++i){
+        previous_ambient_positions_[i]=ambient_npcs_[i].position;
+        previous_ambient_facings_[i]=ambient_npcs_[i].facing;
+        previous_ambient_animation_phases_[i]=ambient_npcs_[i].animation_phase;
+    }
+    for(std::size_t i=0;i<crowd_pedestrians_.size();++i){
+        previous_crowd_positions_[i]=crowd_pedestrians_[i].position;
+        previous_crowd_facings_[i]=crowd_pedestrians_[i].facing;
+        previous_crowd_animation_phases_[i]=crowd_pedestrians_[i].animation_phase;
+    }
+    for(std::size_t i=0;i<traffic_vehicles_.size();++i){
+        previous_traffic_positions_[i]=traffic_vehicles_[i].position;
+        previous_traffic_forwards_[i]=traffic_vehicles_[i].forward;
+    }
+}
+Vec3 CityWorld::interpolate_render_position(const Vec3&previous,const Vec3&current,
+                                             float max_distance_squared)const noexcept {
+    const Vec3 delta=current-previous;
+    const float distance_squared=delta.x*delta.x+delta.y*delta.y+delta.z*delta.z;
+    if(distance_squared>max_distance_squared)return current;
+    return previous+delta*render_interpolation_;
+}
+Vec3 CityWorld::interpolate_render_direction(const Vec3&previous,const Vec3&current)const noexcept {
+    Vec3 direction=previous+(current-previous)*render_interpolation_;
+    float length=std::sqrt(direction.x*direction.x+direction.z*direction.z);
+    if(length<1.0e-5f)direction=current;
+    length=std::sqrt(direction.x*direction.x+direction.z*direction.z);
+    if(length>1.0e-5f){direction.x/=length;direction.z/=length;}
+    direction.y=0.0f;
+    return direction;
 }
 void CityWorld::sync_chunks(){
     const int pcx=static_cast<int>(std::floor(player_position_.x/kChunkSize));
@@ -2405,6 +2446,7 @@ bool CityWorld::collides_with_building(const Vec3&p)const noexcept{
     return false;
 }
 void CityWorld::update(float delta,const InputState&input){
+    capture_render_previous_state();
     const float dt=std::max(0.0f,std::min(delta,0.05f));npc_elapsed_+=dt;
     combat_cooldown_=std::max(0.0f,combat_cooldown_-dt);
     combat_feedback_timer_=std::max(0.0f,combat_feedback_timer_-dt);
@@ -2630,6 +2672,17 @@ void CityWorld::update(float delta,const InputState&input){
     }
 }
 void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
+    const Vec3 player_draw_position=interpolate_render_position(
+        previous_player_position_,player_position_,1.0f);
+    const Vec3 player_draw_facing=interpolate_render_direction(previous_player_facing_,player_facing_);
+    auto blend_phase=[&](float previous,float current){
+        constexpr float tau=6.28318530718f,pi=3.14159265359f;
+        float delta=current-previous;
+        while(delta>pi)delta-=tau;
+        while(delta< -pi)delta+=tau;
+        return previous+delta*render_interpolation_;
+    };
+    const float player_draw_phase=blend_phase(previous_player_animation_phase_,player_animation_phase_);
     const float player_speed=std::sqrt(player_velocity_.x*player_velocity_.x+
         player_velocity_.z*player_velocity_.z);
     // Soft contact shadows ground the characters and parked vehicle without a shadow-map pass.
@@ -2640,7 +2693,7 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         shadow.shape=GeometryShape::Ellipsoid;
         out.push_back(shadow);
     };
-    if(!player_vehicle_occupied_)contact_shadow(player_position_,0.43f,0.34f,0.34f);
+    if(!player_vehicle_occupied_)contact_shadow(player_draw_position,0.43f,0.34f,0.34f);
     AnimationClip player_clip=dialogue_phase_==2U?AnimationClip::Talk:
         (player_running_?AnimationClip::Run:
         (player_speed>0.10f?AnimationClip::Walk:AnimationClip::Idle));
@@ -2655,8 +2708,8 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
     }
     if(combat_swing_timer_>0.0f)player_clip=AnimationClip::Punch;
     if(!player_vehicle_occupied_){
-        append_humanoid(out,player_position_,{0.12f,0.35f,0.62f,1},{0.12f,0.15f,0.19f,1},
-            player_facing_,combat_swing_timer_>0.0f?combat_swing_phase_:player_animation_phase_,
+        append_humanoid(out,player_draw_position,{0.12f,0.35f,0.62f,1},{0.12f,0.15f,0.19f,1},
+            player_draw_facing,combat_swing_timer_>0.0f?combat_swing_phase_:player_draw_phase,
             std::min(1.0f,player_speed/(player_running_?kRunSpeed:kWalkSpeed)),true,
             {0.72f,0.52f,0.39f,1},{0.055f,0.045f,0.040f,1},0,1.0f,1.0f,
             player_clip,false,player_turn_amount_);
@@ -2674,7 +2727,7 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
     // number and doormat let the player recognize it even when other chunks stream.
     if(has_player_home_){
         const float hx=player_home_.entrance.x,hz=player_home_.entrance.z;
-        const float dx=hx-player_position_.x,dz=hz-player_position_.z;
+        const float dx=hx-player_draw_position.x,dz=hz-player_draw_position.z;
         if(dx*dx+dz*dz<48.0f*48.0f){
             Box mailbox{{hx+1.82f,0.66f,hz-0.10f},{0.24f,0.43f,0.18f},
                 {0.10f,0.24f,0.36f,1},false};mailbox.shape=GeometryShape::SoftBox;
@@ -2702,7 +2755,7 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         (void)placed;
     };
     if(mission_stage_==MissionStage::DeliverPackage&&!player_vehicle_occupied_)
-        draw_parcel(player_position_+Vec3{0.30f,1.18f,-0.18f},false);
+        draw_parcel(player_draw_position+Vec3{0.30f,1.18f,-0.18f},false);
     const std::array<Color,8> npc_skin{{
         {0.72f,0.52f,0.39f,1},{0.48f,0.32f,0.23f,1},{0.83f,0.65f,0.51f,1},
         {0.61f,0.42f,0.31f,1},{0.76f,0.57f,0.43f,1},{0.56f,0.37f,0.28f,1},
@@ -2724,21 +2777,29 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
     std::size_t detailed_npc=ambient_npcs_.size();
     float nearest_npc_distance=1.0e30f;
     for(std::size_t i=0;i<ambient_npcs_.size();++i){
-        const float dx=ambient_npcs_[i].position.x-player_position_.x;
-        const float dz=ambient_npcs_[i].position.z-player_position_.z;
+        const Vec3 npc_position=interpolate_render_position(
+            previous_ambient_positions_[i],ambient_npcs_[i].position,4.0f);
+        const float dx=npc_position.x-player_draw_position.x;
+        const float dz=npc_position.z-player_draw_position.z;
         const float distance=dx*dx+dz*dz;
         if(distance<nearest_npc_distance){nearest_npc_distance=distance;detailed_npc=i;}
     }
     for(std::size_t i=0;i<ambient_npcs_.size();++i){
         const AmbientNpc& npc=ambient_npcs_[i];
-        const float npc_dx=npc.position.x-player_position_.x;
-        const float npc_dz=npc.position.z-player_position_.z;
+        const Vec3 npc_draw_position=interpolate_render_position(
+            previous_ambient_positions_[i],npc.position,4.0f);
+        const Vec3 npc_draw_facing=interpolate_render_direction(
+            previous_ambient_facings_[i],npc.facing);
+        const float npc_draw_phase=blend_phase(
+            previous_ambient_animation_phases_[i],npc.animation_phase);
+        const float npc_dx=npc_draw_position.x-player_draw_position.x;
+        const float npc_dz=npc_draw_position.z-player_draw_position.z;
         const float npc_distance_squared=npc_dx*npc_dx+npc_dz*npc_dz;
         if(npc_distance_squared>110.0f*110.0f)continue;
         const Color shirt=npc.panic_timer>0.0f?Color{0.72f,0.31f,0.12f,1}:npc_shirts[i];
         const Color pants=npc_pants[i];
         if(npc_distance_squared<58.0f*58.0f)
-            contact_shadow(npc.position,0.42f,0.33f,0.27f);
+            contact_shadow(npc_draw_position,0.42f,0.33f,0.27f);
         const float intensity=npc.watching?0.14f:(npc.walking?0.82f:0.05f);
         AnimationClip npc_clip=AnimationClip::Idle;
         if(npc.panic_timer>0.0f)npc_clip=AnimationClip::Run;
@@ -2753,25 +2814,25 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         if(dialogue_phase_==1U&&dialogue_npc_index_==i)npc_clip=AnimationClip::Talk;
         const bool detailed_face=i==detailed_npc&&npc_distance_squared<34.0f*34.0f;
         const bool low_detail_mesh=npc_distance_squared>42.0f*42.0f;
-        append_humanoid(out,npc.position,shirt,pants,npc.facing,
-            npc.animation_phase,intensity,detailed_face,npc_skin[i],npc_hair[i],
+        append_humanoid(out,npc_draw_position,shirt,pants,npc_draw_facing,
+            npc_draw_phase,intensity,detailed_face,npc_skin[i],npc_hair[i],
             static_cast<int>((i+1U)%5U),npc_height[i],npc_width[i],npc_clip,low_detail_mesh);
         if(npc_distance_squared<64.0f*64.0f&&
            (npc.object_use==NpcObjectUse::Desk||npc.object_use==NpcObjectUse::Counter)){
-            const Vec3 right{npc.facing.z,0.0f,-npc.facing.x};
-            const Vec3 hand=npc.position+right*0.27f+npc.facing*0.22f+Vec3{0,0.95f,0};
+            const Vec3 right{npc_draw_facing.z,0.0f,-npc_draw_facing.x};
+            const Vec3 hand=npc_draw_position+right*0.27f+npc_draw_facing*0.22f+Vec3{0,0.95f,0};
             const Color prop_color=npc.object_use==NpcObjectUse::Desk?
                 Color{0.16f,0.22f,0.27f,1}:Color{0.55f,0.32f,0.16f,1};
             Box prop{hand,{0.13f,0.035f,0.095f},prop_color,false};
             prop.shape=GeometryShape::SoftBox;
-            prop.yaw=std::atan2(npc.facing.x,npc.facing.z);
+            prop.yaw=std::atan2(npc_draw_facing.x,npc_draw_facing.z);
             out.push_back(prop);
             if(npc.object_use==NpcObjectUse::Desk)
                 out.push_back({hand+Vec3{0,0.045f,0},{0.095f,0.008f,0.065f},
                     {0.78f,0.82f,0.77f,1},false});
         }
         if(npc_distance_squared<70.0f*70.0f&&environment_.rain_intensity>0.42f&&npc.sheltering){
-            const Vec3 umbrella{npc.position.x,npc.position.y+2.28f,npc.position.z};
+            const Vec3 umbrella{npc_draw_position.x,npc_draw_position.y+2.28f,npc_draw_position.z};
             Box canopy{umbrella,{0.72f,0.12f,0.72f},{0.12f,0.20f,0.27f,1},false};
             canopy.shape=GeometryShape::Ellipsoid;out.push_back(canopy);
             Box handle{{umbrella.x,umbrella.y-0.43f,umbrella.z},{0.028f,0.42f,0.028f},
@@ -2780,12 +2841,12 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         }
         if(i==4U&&npc_distance_squared<55.0f*55.0f){
             // One pedestrian checks a phone while walking, grounding the street crowd.
-            const Vec3 right{npc.facing.z,0.0f,-npc.facing.x};
-            const Vec3 phone=npc.position+right*0.36f+Vec3{0,0.96f,0}+npc.facing*0.08f;
+            const Vec3 right{npc_draw_facing.z,0.0f,-npc_draw_facing.x};
+            const Vec3 phone=npc_draw_position+right*0.36f+Vec3{0,0.96f,0}+npc_draw_facing*0.08f;
             Box handset{phone,{0.043f,0.085f,0.025f},{0.035f,0.045f,0.052f,1},false};
-            handset.yaw=std::atan2(npc.facing.x,npc.facing.z);
+            handset.yaw=std::atan2(npc_draw_facing.x,npc_draw_facing.z);
             out.push_back(handset);
-            Box screen{phone+npc.facing*0.027f,{0.030f,0.061f,0.008f},
+            Box screen{phone+npc_draw_facing*0.027f,{0.030f,0.061f,0.008f},
                 {0.20f,0.62f,0.70f,1},false};
             screen.yaw=handset.yaw;
             out.push_back(screen);
@@ -2797,18 +2858,24 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
     for(std::size_t i=0;i<crowd_pedestrians_.size();++i){
         const CrowdPedestrian&ped=crowd_pedestrians_[i];
         if(!ped.active)continue;
-        const float dx=ped.position.x-player_position_.x;
-        const float dz=ped.position.z-player_position_.z;
+        const Vec3 ped_draw_position=interpolate_render_position(
+            previous_crowd_positions_[i],ped.position,4.0f);
+        const Vec3 ped_draw_facing=interpolate_render_direction(
+            previous_crowd_facings_[i],ped.facing);
+        const float ped_draw_phase=blend_phase(
+            previous_crowd_animation_phases_[i],ped.animation_phase);
+        const float dx=ped_draw_position.x-player_draw_position.x;
+        const float dz=ped_draw_position.z-player_draw_position.z;
         const float distance_squared=dx*dx+dz*dz;
         if(distance_squared>112.0f*112.0f)continue;
         if(distance_squared<28.0f*28.0f)
-            contact_shadow(ped.position,0.39f,0.30f,0.18f);
+            contact_shadow(ped_draw_position,0.39f,0.30f,0.18f);
         const AnimationClip clip=ped.pause_timer>0.0f?AnimationClip::Idle:AnimationClip::Walk;
         // Background walkers keep the compact mesh at every distance; their
         // moving pose and palette remain unique, while resident characters own
         // the full articulated close-up detail budget.
-        append_humanoid(out,ped.position,ped.shirt,ped.pants,ped.facing,
-            ped.animation_phase,ped.pause_timer>0.0f?0.08f:0.74f,
+        append_humanoid(out,ped_draw_position,ped.shirt,ped.pants,ped_draw_facing,
+            ped_draw_phase,ped.pause_timer>0.0f?0.08f:0.74f,
             false,ped.skin,ped.hair,static_cast<int>(ped.outfit_style),
             ped.body_height,ped.body_width,clip,true);
     }
@@ -2822,7 +2889,7 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
             const float x=std::fmod(fi*7.13f+time*(5.7f+environment_.wind_direction_x*drift),28.0f)-14.0f;
             const float z=std::fmod(fi*11.71f+time*(8.9f+environment_.wind_direction_z*drift),28.0f)-14.0f;
             const float y=1.4f+std::fmod(fi*2.37f+time*(15.0f+environment_.rain_gust*4.0f),8.0f);
-            Box drop{{player_position_.x+x,y,player_position_.z+z},
+            Box drop{{player_draw_position.x+x,y,player_draw_position.z+z},
                 {0.012f,0.26f+environment_.rain_gust*0.08f,0.012f},
                 {0.48f,0.64f,0.78f,0.18f+environment_.rain_gust*0.22f},false};
             drop.yaw=0.12f+environment_.wind_direction_x*environment_.wind_speed_mps*0.025f;
@@ -2835,7 +2902,7 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
     // Their geometry is streamed through the same dynamic VBO as the ambient crowd.
     if(mission_stage_==MissionStage::MeetMara){
         const Vec3 mara{mission_target_.x+5.2f,0.0f,mission_target_.z};
-        const float dx=player_position_.x-mara.x,dz=player_position_.z-mara.z;
+        const float dx=player_draw_position.x-mara.x,dz=player_draw_position.z-mara.z;
         const float distance=std::sqrt(dx*dx+dz*dz);
         const Vec3 facing=distance>1.0e-3f?Vec3{dx/distance,0.0f,dz/distance}:Vec3{0,0,1};
         contact_shadow(mara,0.43f,0.34f,0.30f);
@@ -2844,8 +2911,8 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
             {0.045f,0.034f,0.028f,1},5,1.0f,0.94f);
     }else if(mission_stage_==MissionStage::RecoverEvidence){
         const Vec3 guard{mission_target_.x-5.2f,0.0f,mission_target_.z};
-        const float guard_dx=player_position_.x-guard.x;
-        const float guard_dz=player_position_.z-guard.z;
+        const float guard_dx=player_draw_position.x-guard.x;
+        const float guard_dz=player_draw_position.z-guard.z;
         const float guard_distance=std::sqrt(guard_dx*guard_dx+guard_dz*guard_dz);
         if(guard_distance<22.0f){
             const Vec3 guard_facing=guard_distance>1.0e-3f?
@@ -2865,10 +2932,10 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
     }else if(mission_stage_==MissionStage::ReachSafehouse||
              mission_stage_==MissionStage::ReachMarket||mission_stage_==MissionStage::Completed){
         // The evidence case remains visible on Nico after the warehouse objective.
-        const Vec3 case_pos=player_position_-player_facing_*0.22f+Vec3{0,1.22f,0};
+        const Vec3 case_pos=player_draw_position-player_draw_facing*0.22f+Vec3{0,1.22f,0};
         Box carried_case{case_pos,{0.20f,0.22f,0.095f},{0.055f,0.075f,0.085f,1},false};
         carried_case.shape=GeometryShape::SoftBox;
-        carried_case.yaw=std::atan2(player_facing_.x,player_facing_.z);
+        carried_case.yaw=std::atan2(player_draw_facing.x,player_draw_facing.z);
         out.push_back(carried_case);
         Box case_strap{case_pos+Vec3{0,0.22f,0},{0.22f,0.025f,0.035f},
             {0.50f,0.39f,0.20f,1},false};
@@ -2895,8 +2962,8 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
             lamp.shape=GeometryShape::Ellipsoid;out.push_back(lamp);
         }else if(mission_stage_==MissionStage::Completed){
             // The transmitter remains visible as a small shoulder radio after pickup.
-            const Vec3 right{player_facing_.z,0.0f,-player_facing_.x};
-            const Vec3 radio=player_position_+right*0.22f+Vec3{0,1.36f,0};
+            const Vec3 right{player_draw_facing.z,0.0f,-player_draw_facing.x};
+            const Vec3 radio=player_draw_position+right*0.22f+Vec3{0,1.36f,0};
             Box receiver{radio,{0.13f,0.16f,0.07f},{0.055f,0.075f,0.085f,1},false};
             receiver.shape=GeometryShape::SoftBox;out.push_back(receiver);
             out.push_back({radio+Vec3{0,0.18f,0},{0.025f,0.12f,0.025f},
@@ -2953,7 +3020,16 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
             part(longitudinal,0.38f,side*1.075f,0.17f,0.055f,0.17f,hub,GeometryShape::Cylinder);
         }
     };
-    for(const TrafficVehicle& vehicle:traffic_vehicles_)if(vehicle.active)draw_traffic_car(vehicle);
+    for(std::size_t i=0;i<traffic_vehicles_.size();++i){
+        const TrafficVehicle& vehicle=traffic_vehicles_[i];
+        if(!vehicle.active)continue;
+        TrafficVehicle draw_vehicle=vehicle;
+        draw_vehicle.position=interpolate_render_position(
+            previous_traffic_positions_[i],vehicle.position,144.0f);
+        draw_vehicle.forward=interpolate_render_direction(
+            previous_traffic_forwards_[i],vehicle.forward);
+        draw_traffic_car(draw_vehicle);
+    }
     auto draw_oriented_car=[&](const Vec3&position,float heading,const Color&paint,bool police){
         const Vec3 forward{std::cos(heading),0.0f,std::sin(heading)};
         const Vec3 right{-forward.z,0.0f,forward.x};
@@ -2993,9 +3069,15 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
     if(parked_mission_car_available_)
         draw_oriented_car(vehicle_position_,0.0f,{0.06f,0.25f,0.54f,1},false);
     if(player_vehicle_exists_)
-        draw_oriented_car(player_vehicle_position_,player_vehicle_heading_,player_vehicle_color_,false);
+        draw_oriented_car(interpolate_render_position(previous_player_vehicle_position_,
+            player_vehicle_position_,4.0f),
+            blend_phase(previous_player_vehicle_heading_,player_vehicle_heading_),
+            player_vehicle_color_,false);
     if(police_active_)
-        draw_oriented_car(police_position_,police_heading_,{0.055f,0.075f,0.10f,1},true);
+        draw_oriented_car(interpolate_render_position(previous_police_position_,
+            police_position_,144.0f),
+            blend_phase(previous_police_heading_,police_heading_),
+            {0.055f,0.075f,0.10f,1},true);
 
     // All parked, player-owned and police cars use the shared oriented vehicle model above.
 
@@ -3028,6 +3110,12 @@ void CityWorld::gather_draw_boxes(std::vector<Box>&out)const{
     for(const WorldChunk&c:active_chunks_)
         out.insert(out.end(),c.high_detail_boxes.begin(),c.high_detail_boxes.end());
     append_dynamic_draw_boxes(out);
+}
+Vec3 CityWorld::render_player_position()const noexcept {
+    return interpolate_render_position(previous_player_position_,player_position_,1.0f);
+}
+void CityWorld::set_render_interpolation(float alpha)noexcept {
+    render_interpolation_=std::max(0.0f,std::min(1.0f,alpha));
 }
 float CityWorld::player_speed_mps()const noexcept {
     return std::sqrt(player_velocity_.x*player_velocity_.x+player_velocity_.z*player_velocity_.z);

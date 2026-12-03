@@ -92,6 +92,8 @@ public:
     void gather_dynamic_draw_boxes(std::vector<Box>& output) const;
     void gather_draw_boxes(std::vector<Box>& output) const;
     const Vec3& player_position() const noexcept { return player_position_; }
+    Vec3 render_player_position() const noexcept;
+    void set_render_interpolation(float alpha) noexcept;
     float player_speed_mps() const noexcept;
     bool player_running() const noexcept { return player_running_; }
     bool player_airborne() const noexcept { return !player_on_ground_; }
@@ -232,6 +234,10 @@ private:
     };
     void initialize_ambient_npcs() noexcept;
     void initialize_crowd_pedestrians() noexcept;
+    void capture_render_previous_state() noexcept;
+    Vec3 interpolate_render_position(const Vec3& previous,const Vec3& current,
+                                     float max_distance_squared) const noexcept;
+    Vec3 interpolate_render_direction(const Vec3& previous,const Vec3& current) const noexcept;
     void update_crowd_pedestrians(float delta_seconds) noexcept;
     void assign_player_home() noexcept;
     void update_environment(float delta_seconds) noexcept;
@@ -267,7 +273,18 @@ private:
     Vec3 player_position_{};
     Vec3 player_velocity_{};
     Vec3 player_facing_{0.0f,0.0f,-1.0f};
+    Vec3 previous_player_position_{};
+    Vec3 previous_player_facing_{0.0f,0.0f,-1.0f};
     float player_animation_phase_{0.0f};
+    float previous_player_animation_phase_{0.0f};
+    float render_interpolation_{1.0f};
+    Vec3 previous_player_vehicle_position_{},previous_police_position_{};
+    float previous_player_vehicle_heading_{0.0f},previous_police_heading_{0.0f};
+    std::array<Vec3,8> previous_ambient_positions_{},previous_ambient_facings_{};
+    std::array<float,8> previous_ambient_animation_phases_{};
+    std::array<Vec3,24> previous_crowd_positions_{},previous_crowd_facings_{};
+    std::array<float,24> previous_crowd_animation_phases_{};
+    std::array<Vec3,6> previous_traffic_positions_{},previous_traffic_forwards_{};
     float player_turn_amount_{0.0f};
     float player_vertical_velocity_{0.0f};
     float player_land_timer_{0.0f};

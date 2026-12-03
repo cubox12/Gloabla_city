@@ -1,6 +1,7 @@
 #include "gles_renderer.hpp"
 #include "global_engine/touch_controls.hpp"
 #include "global_engine/keyboard_controls.hpp"
+#include "global_engine/fixed_step.hpp"
 #include <android/input.h>
 #include <android/log.h>
 #include <android/native_window.h>
@@ -190,7 +191,8 @@ struct AudioFeedback {
     }
 };
 struct State {
-    CityWorld world; CameraState camera; GlesRenderer renderer; InputState input; KeyboardControls keyboard; AudioFeedback audio;
+    CityWorld world; FixedStepClock simulation_clock;
+    CameraState camera; GlesRenderer renderer; InputState input; KeyboardControls keyboard; AudioFeedback audio;
     EGLDisplay display{EGL_NO_DISPLAY}; EGLSurface surface{EGL_NO_SURFACE};
     EGLContext context{EGL_NO_CONTEXT}; int width{1},height{1};
     bool ready{false};
@@ -289,6 +291,7 @@ bool init_egl(State& s,ANativeWindow* window) {
         s.audio.play(6);
     }
     s.last=std::chrono::steady_clock::now();
+    s.simulation_clock.reset();
     return true;
 }
 void reset_joystick(State& s) {
@@ -329,9 +332,9 @@ void command(android_app* app,int32_t cmd) {
         s->renderer.resize(s->width,s->height);
     } else if(cmd==APP_CMD_LOST_FOCUS||cmd==APP_CMD_PAUSE){
         s->touches.clear();s->camera_pointer=-1;reset_joystick(*s);s->input={};s->keyboard.reset();
-        s->last=std::chrono::steady_clock::now();
+        s->last=std::chrono::steady_clock::now();s->simulation_clock.reset();
     } else if(cmd==APP_CMD_RESUME){
-        s->last=std::chrono::steady_clock::now();
+        s->last=std::chrono::steady_clock::now();s->simulation_clock.reset();
     }
 }
 void key_input(State& s,int key,bool down) {
@@ -458,9 +461,12 @@ extern "C" void android_main(android_app* app) {
         if(s.ready&&s.display!=EGL_NO_DISPLAY){
             const auto frame_begin=std::chrono::steady_clock::now();
             const auto now=frame_begin;
-            const float dt=std::max(0.0f,std::min(0.05f,std::chrono::duration<float>(now-s.last).count()));s.last=now;
-            const float camera_blend=1.0f-std::exp(-dt*12.0f);
-            s.camera.yaw=smooth_camera_angle(s.camera.yaw,s.camera.target_yaw,dt);
+            const float frame_dt=std::max(0.0f,std::min(0.10f,
+                std::chrono::duration<float>(now-s.last).count()));s.last=now;
+            const FixedStepBatch simulation=s.simulation_clock.advance(frame_dt);
+            const float simulation_dt=static_cast<float>(simulation.steps)*FixedStepClock::kStepSeconds;
+            const float camera_blend=1.0f-std::exp(-frame_dt*12.0f);
+            s.camera.yaw=smooth_camera_angle(s.camera.yaw,s.camera.target_yaw,frame_dt);
             s.camera.pitch+=(s.camera.target_pitch-s.camera.pitch)*camera_blend;
             const MissionStage previous_stage=s.world.mission_stage();
             const KeyboardMovement keyboard_movement=s.keyboard.movement();
@@ -473,7 +479,9 @@ extern "C" void android_main(android_app* app) {
             const InputState world_input=s.world.player_in_vehicle()?
                 InputState{input_move_x,input_move_z,false}:
                 InputState{movement.move_x,movement.move_z,sprint_input};
-            s.world.update(dt,world_input);
+            for(unsigned int step=0;step<simulation.steps;++step)
+                s.world.update(FixedStepClock::kStepSeconds,world_input);
+            s.world.set_render_interpolation(simulation.interpolation_alpha);
             const std::uint32_t voice_event=s.world.voice_event_id();
             if(voice_event!=s.last_voice_event){
                 s.last_voice_event=voice_event;
@@ -507,7 +515,7 @@ extern "C" void android_main(android_app* app) {
                 s.cinematic_camera_active=false;
             }
             const EnvironmentState& climate=s.world.environment();
-            s.ambience_elapsed+=dt;
+            s.ambience_elapsed+=simulation_dt;
             if(s.last_thunder<0.20f&&climate.thunder_intensity>=0.20f)
                 s.audio.play(5);
             s.last_thunder=climate.thunder_intensity;
@@ -516,7 +524,7 @@ extern "C" void android_main(android_app* app) {
                 s.ambience_elapsed=0.0f;
             }
             if(s.world.police_active()&&s.world.police_distance()<90.0f){
-                s.police_audio_elapsed+=dt;
+                s.police_audio_elapsed+=simulation_dt;
                 if(s.police_audio_elapsed>=2.8f){s.audio.play(7);s.police_audio_elapsed=0.0f;}
             }else s.police_audio_elapsed=0.0f;
             const MissionStage current_stage=s.world.mission_stage();
@@ -525,7 +533,7 @@ extern "C" void android_main(android_app* app) {
                 else if(current_stage==MissionStage::Completed)s.audio.play(1);
                 s.step_elapsed=0.0f;
             }else if(!s.world.cinematic_active()&&std::abs(input_move_x)+std::abs(input_move_z)>0.25f){
-                s.step_elapsed+=dt;
+                s.step_elapsed+=simulation_dt;
                 if(s.step_elapsed>=0.46f){s.audio.play(2);s.step_elapsed=0.0f;}
             }else s.step_elapsed=0.0f;
             s.renderer.render(s.world,s.camera);

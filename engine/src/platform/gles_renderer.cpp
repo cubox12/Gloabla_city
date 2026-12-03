@@ -1072,7 +1072,7 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
         const float inset=5.0f,map_left=map_x+inset,map_top=map_y+inset;
         const float map_inner=map_size-inset*2.0f,map_cx=map_x+map_size*0.5f,map_cy=map_y+map_size*0.5f;
         const float map_scale=map_inner/96.0f;
-        const Vec3&position=world.player_position();
+        const Vec3 position=world.render_player_position();
         control_rect(map_x-2.0f,map_y-2.0f,map_size+4.0f,map_size+4.0f,{0.72f,0.84f,0.84f,0.26f});
         control_rect(map_x,map_y,map_size,map_size,{0.025f,0.055f,0.065f,0.92f});
         control_rect(map_left,map_top,map_inner,map_inner,{0.16f,0.25f,0.18f,0.98f});
@@ -1212,7 +1212,7 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
         glViewport(0,0,width_,height_);
         current_render_scale_=1.0f;
     }
-    const Vec3 player=world.player_position();
+    const Vec3 player=world.render_player_position();
     Vec3 target{player.x,1.0f+player.y*0.62f,player.z};
     Vec3 eye{};
     if(camera.first_person&&!world.player_in_vehicle()){

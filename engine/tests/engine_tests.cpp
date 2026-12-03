@@ -4,14 +4,33 @@
 #include "global_engine/touch_controls.hpp"
 #include "global_engine/keyboard_controls.hpp"
 #include "global_engine/adaptive_quality.hpp"
+#include "global_engine/fixed_step.hpp"
 #include <cassert>
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <vector>
 
 int main(){
     using namespace global_engine;
+
+    // Fixed-step simulation is refresh-rate independent and bounded after hitches.
+    FixedStepClock fixed_clock;
+    const FixedStepBatch half_tick_a=fixed_clock.advance(FixedStepClock::kStepSeconds*0.5f);
+    assert(half_tick_a.steps==0U&&std::abs(half_tick_a.interpolation_alpha-0.5f)<1.0e-5f);
+    const FixedStepBatch half_tick_b=fixed_clock.advance(FixedStepClock::kStepSeconds*0.5f);
+    assert(half_tick_b.steps==1U&&half_tick_b.interpolation_alpha<1.0e-5f);
+    const FixedStepBatch hitch=fixed_clock.advance(0.50f);
+    assert(hitch.steps==FixedStepClock::kMaximumSteps);
+    assert(hitch.dropped_seconds>0.40f&&hitch.interpolation_alpha<1.0f);
+    const FixedStepBatch negative=fixed_clock.advance(-1.0f);
+    assert(negative.steps==0U);
+    const FixedStepBatch invalid=fixed_clock.advance(std::numeric_limits<float>::quiet_NaN());
+    assert(invalid.steps==0U);
+    fixed_clock.reset();
+    const FixedStepBatch sixty_hz=fixed_clock.advance(FixedStepClock::kStepSeconds);
+    assert(sixty_hz.steps==1U&&sixty_hz.interpolation_alpha<1.0e-5f);
 
     // Keyboard aliases and opposing keys remain independent on key-up.
     KeyboardControls keyboard;
@@ -256,6 +275,22 @@ int main(){
     assert(!cinematic_lock_world.cinematic_active());
     for(int i=0;i<120;++i)cinematic_lock_world.update(1.0f/60.0f,{0,-1.0f});
     assert(cinematic_lock_world.player_position().z< -0.5f);
+    CityWorld interpolated_world;
+    interpolated_world.update(1.0f/60.0f,{0.0f,-1.0f,false});
+    const Vec3 interpolation_start=interpolated_world.player_position();
+    interpolated_world.update(1.0f/60.0f,{0.0f,-1.0f,false});
+    const Vec3 interpolation_end=interpolated_world.player_position();
+    interpolated_world.set_render_interpolation(0.0f);
+    const Vec3 interpolation_previous=interpolated_world.render_player_position();
+    interpolated_world.set_render_interpolation(1.0f);
+    const Vec3 interpolation_current=interpolated_world.render_player_position();
+    interpolated_world.set_render_interpolation(0.5f);
+    const Vec3 interpolation_middle=interpolated_world.render_player_position();
+    assert(std::abs(interpolation_previous.z-interpolation_start.z)<1.0e-5f);
+    assert(std::abs(interpolation_current.z-interpolation_end.z)<1.0e-5f);
+    assert(interpolation_middle.z<interpolation_start.z&&
+           interpolation_middle.z>interpolation_end.z);
+
     CityWorld walking_world,running_world;
     for(int i=0;i<120;++i){
         walking_world.update(1.0f/60.0f,{0.0f,-1.0f,false});
