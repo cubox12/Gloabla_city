@@ -289,6 +289,7 @@ private:
     std::array<Vec3,6> previous_traffic_positions_{},previous_traffic_forwards_{};
     float player_turn_amount_{0.0f};
     float player_vertical_velocity_{0.0f};
+    float player_air_time_{0.0f};
     float player_land_timer_{0.0f};
     bool player_on_ground_{true};
     bool player_running_{false};

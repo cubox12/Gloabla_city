@@ -65,7 +65,8 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
         const HumanoidPose run=evaluate_humanoid_pose(AnimationClip::Run,phase,intensity);
         pose=blend_humanoid_pose(walk,run,run_blend);
     }
-    if(protagonist)apply_humanoid_acceleration(pose,longitudinal_acceleration);
+    if(protagonist&&(clip==AnimationClip::Idle||clip==AnimationClip::Walk||clip==AnimationClip::Run))
+        apply_humanoid_acceleration(pose,longitudinal_acceleration);
     const float turn=std::max(-1.0f,std::min(1.0f,
         std::isfinite(turn_amount)?turn_amount:0.0f));
     const bool turning_run=clip==AnimationClip::Run;
@@ -1306,7 +1307,7 @@ void CityWorld::reset(){
     player_position_={};player_velocity_={};player_facing_={0.0f,0.0f,-1.0f};
     player_animation_phase_=0.0f;player_longitudinal_acceleration_=0.0f;
     player_turn_amount_=0.0f;player_vertical_velocity_=0.0f;
-    player_land_timer_=0.0f;player_on_ground_=true;player_running_=false;
+    player_land_timer_=0.0f;player_air_time_=0.0f;player_on_ground_=true;player_running_=false;
     npc_elapsed_=0.0f;intro_elapsed_=0.0f;
     player_action_timer_=0.0f;player_action_=PlayerAction::None;
     player_home_={};has_player_home_=false;
@@ -2482,13 +2483,14 @@ void CityWorld::update(float delta,const InputState&input){
     player_land_timer_=std::max(0.0f,player_land_timer_-dt);
     if(player_vehicle_occupied_){
         player_position_.y=0.0f;player_vertical_velocity_=0.0f;
-        player_on_ground_=true;player_land_timer_=0.0f;
+        player_on_ground_=true;player_land_timer_=0.0f;player_air_time_=0.0f;
     }else if(!player_on_ground_){
+        player_air_time_+=dt;
         player_vertical_velocity_-=kGravity*dt;
         player_position_.y+=player_vertical_velocity_*dt;
         if(player_position_.y<=0.0f){
             player_position_.y=0.0f;player_vertical_velocity_=0.0f;
-            player_on_ground_=true;player_land_timer_=0.24f;
+            player_on_ground_=true;player_land_timer_=0.24f;player_air_time_=0.0f;
         }
     }
     if(player_action_timer_>0.0f){
@@ -2743,10 +2745,10 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
         out.push_back(shadow);
     };
     if(!player_vehicle_occupied_)contact_shadow(player_draw_position,0.43f,0.34f,0.34f);
-    AnimationClip player_clip=dialogue_phase_==2U?AnimationClip::Talk:
-        (player_running_?AnimationClip::Run:
-        (player_speed>0.10f?AnimationClip::Walk:AnimationClip::Idle));
-    if(player_action_timer_>0.0f&&player_speed<0.10f){
+    AnimationClip player_clip=player_running_?AnimationClip::Run:
+        (player_speed>0.10f?AnimationClip::Walk:AnimationClip::Idle);
+    if(dialogue_phase_==2U)player_clip=AnimationClip::Talk;
+    if(player_action_timer_>0.0f&&player_speed<0.10f&&dialogue_phase_==0U){
         switch(player_action_){
             case PlayerAction::Sitting:case PlayerAction::Resting:player_clip=AnimationClip::Sit;break;
             case PlayerAction::Working:player_clip=AnimationClip::Work;break;
@@ -2755,11 +2757,20 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
             default:break;
         }
     }
-    if(combat_swing_timer_>0.0f)player_clip=AnimationClip::Punch;
+    if(!player_on_ground_)player_clip=AnimationClip::Jump;
+    else if(player_land_timer_>0.0f)player_clip=AnimationClip::Land;
+    if(combat_swing_timer_>0.0f&&player_on_ground_)player_clip=AnimationClip::Punch;
+    float player_pose_phase=combat_swing_timer_>0.0f?combat_swing_phase_:player_draw_phase;
+    float player_pose_intensity=std::min(1.0f,player_speed/kWalkSpeed);
+    if(player_clip==AnimationClip::Jump){
+        player_pose_phase=player_air_time_;player_pose_intensity=1.0f;
+    }else if(player_clip==AnimationClip::Land){
+        player_pose_phase=0.24f-player_land_timer_;player_pose_intensity=1.0f;
+    }
     if(!player_vehicle_occupied_){
         append_humanoid(out,player_draw_position,{0.12f,0.35f,0.62f,1},{0.12f,0.15f,0.19f,1},
-            player_draw_facing,combat_swing_timer_>0.0f?combat_swing_phase_:player_draw_phase,
-            std::min(1.0f,player_speed/kWalkSpeed),true,
+            player_draw_facing,player_pose_phase,
+            player_pose_intensity,true,
             {0.72f,0.52f,0.39f,1},{0.055f,0.045f,0.040f,1},0,1.0f,1.0f,
             player_clip,false,player_turn_amount_,true,player_run_blend,
             player_longitudinal_acceleration_);
@@ -3174,7 +3185,7 @@ bool CityWorld::jump() noexcept {
     if(player_vehicle_occupied_||!player_on_ground_||cinematic_active()||
        player_action_active()||dialogue_phase_!=0U)return false;
     player_on_ground_=false;player_vertical_velocity_=kJumpImpulse;
-    player_land_timer_=0.0f;player_animation_phase_=0.0f;
+    player_land_timer_=0.0f;player_air_time_=0.0f;player_animation_phase_=0.0f;
     return true;
 }
 bool CityWorld::player_intersects_building()const noexcept{return collides_with_building(player_position_);}

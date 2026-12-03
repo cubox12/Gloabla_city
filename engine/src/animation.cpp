@@ -80,17 +80,23 @@ HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensi
             pose.head_yaw=0.030f*std::sin(phase*0.38f)*amount;
             break;
         }
-        case AnimationClip::Jump:
-            pose.left_hip_swing=-0.16f;pose.right_hip_swing=-0.16f;
-            pose.left_foot_lift=pose.right_foot_lift=0.13f;
-            pose.left_knee_bend=pose.right_knee_bend=0.62f;
-            pose.left_arm_swing=-0.34f;pose.right_arm_swing=-0.34f;
-            pose.left_arm_bend=pose.right_arm_bend=0.22f;
-            pose.left_elbow_bend=pose.right_elbow_bend=0.52f;
-            pose.body_bob=0.035f*std::sin(phase*0.5f);
-            pose.body_roll=0.018f*std::sin(phase*0.7f);
-            pose.torso_lean=-0.035f;pose.head_pitch=-0.025f;
+        case AnimationClip::Jump:{
+            const float progress=std::max(0.0f,std::min(1.0f,phase/0.76f));
+            const float tuck=std::sin(pi*progress);
+            pose.left_hip_swing=-0.10f-0.055f*tuck;
+            pose.right_hip_swing=-0.10f-0.055f*tuck;
+            pose.left_foot_lift=pose.right_foot_lift=0.08f+0.045f*tuck;
+            pose.left_knee_bend=pose.right_knee_bend=0.42f+0.22f*tuck;
+            pose.left_arm_swing=pose.right_arm_swing=-0.24f-0.10f*tuck;
+            pose.left_arm_bend=pose.right_arm_bend=0.18f+0.14f*tuck;
+            pose.left_elbow_bend=pose.right_elbow_bend=0.43f+0.16f*tuck;
+            pose.body_bob=0.028f*std::sin(pi*progress);
+            pose.body_roll=0.018f*std::sin(pi*progress*2.0f);
+            pose.torso_lean=-0.052f+0.022f*progress;
+            pose.torso_pitch=-0.025f+0.012f*progress;
+            pose.head_pitch=-0.025f+0.012f*progress;
             break;
+        }
         case AnimationClip::Land:{
             const float compression=std::exp(-phase*3.6f)*amount;
             pose.left_hip_swing=0.08f*compression;pose.right_hip_swing=0.08f*compression;
