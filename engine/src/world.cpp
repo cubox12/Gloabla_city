@@ -1529,7 +1529,6 @@ void CityWorld::update_crowd_pedestrians(float dt) noexcept {
         if(!ped.active)continue;
         if(ped.pause_timer>0.0f){
             ped.pause_timer=std::max(0.0f,ped.pause_timer-dt);
-            ped.animation_phase+=dt*0.72f;
             continue;
         }
         const Vec3&target=ped.direction>0?ped.route_end:ped.route_start;
@@ -1545,7 +1544,8 @@ void CityWorld::update_crowd_pedestrians(float dt) noexcept {
         const float step=std::min(ped.speed*dt,distance);
         ped.position.x+=ped.facing.x*step;
         ped.position.z+=ped.facing.z*step;
-        ped.animation_phase+=dt*(5.8f+ped.speed*1.25f);
+        if(step>0.015f)
+            ped.animation_phase+=step*(6.28318530718f/2.20f);
     }
 }
 void CityWorld::update_ambient_npcs(float dt) noexcept {
@@ -1692,7 +1692,8 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
                 begin_trip(npc,*destination);
             npc.routine_initialized=true;
         }
-        npc.animation_phase+=dt*(npc.walking?7.2f:(0.42f+npc.curiosity*0.55f))*npc.speed_variation;
+        if(!npc.walking)
+            npc.animation_phase+=dt*(0.32f+npc.curiosity*0.34f)*npc.speed_variation;
         const float dx=player_position_.x-npc.position.x;
         const float dz=player_position_.z-npc.position.z;
         const float distance_squared=dx*dx+dz*dz;
@@ -1701,7 +1702,6 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
         if(npc.panic_timer>0.0f){
             npc.panic_timer=std::max(0.0f,npc.panic_timer-dt);
             npc.watching=false;npc.walking=true;npc.facing=npc.panic_direction;
-            npc.animation_phase+=dt*12.0f;
             Vec3 forward=npc.panic_direction;
             float forward_length=std::sqrt(forward.x*forward.x+forward.z*forward.z);
             if(forward_length<1.0e-3f){
@@ -1710,8 +1710,12 @@ void CityWorld::update_ambient_npcs(float dt) noexcept {
             }
             if(forward_length<1.0e-3f){forward={1.0f,0.0f,0.0f};forward_length=1.0f;}
             forward=forward*(1.0f/forward_length);
-            Vec3 escape=npc.position+forward*(3.25f*dt);
-            if(!collides_with_building(escape))npc.position=escape;
+            const float escape_step=3.25f*dt;
+            Vec3 escape=npc.position+forward*escape_step;
+            if(!collides_with_building(escape)){
+                npc.position=escape;
+                npc.animation_phase+=escape_step*(6.28318530718f/1.85f);
+            }
             else{
                 // Look ahead far enough to find an actual open sidewalk exit. The
                 // current point can be inside the collision margin of a wall, so a
@@ -1957,7 +1961,12 @@ void CityWorld::update_traffic_vehicles(float dt) noexcept {
         for(std::size_t other=0;other<traffic_vehicles_.size();++other){
             if(other==i)continue;
             const TrafficVehicle& lead=traffic_vehicles_[other];
-            if(lead.active&&hazard_in_lane(lead.position,5.0f+vehicle.current_speed*1.55f,2.35f)){
+            if(!lead.active||!hazard_in_lane(lead.position,
+                stopping_distance+std::max(2.0f,vehicle.current_speed*0.85f),2.35f))
+                continue;
+            const float relative_speed=vehicle.current_speed-lead.current_speed;
+            if(relative_speed>0.15f||
+               (lead.current_speed<0.25f&&vehicle.current_speed>0.25f)){
                 should_brake=true;
                 break;
             }
@@ -2553,12 +2562,16 @@ void CityWorld::update(float delta,const InputState&input){
         const float max_turn=(player_running_?7.6f:11.0f)*dt;
         current_heading+=std::max(-max_turn,std::min(max_turn,angle_delta));
         player_facing_={std::sin(current_heading),0.0f,std::cos(current_heading)};
-        const float stride_scale=std::max(0.45f,std::min(1.15f,
-            player_speed/(player_running_?kRunSpeed:kWalkSpeed)));
-        player_animation_phase_+=dt*(player_running_?11.0f:7.8f)*stride_scale;
+        // A gait cycle advances with distance, not elapsed time. This prevents
+        // the legs from skating when acceleration/braking leaves the player
+        // moving too slowly to complete a meaningful step.
+        if(player_speed>0.42f){
+            const float stride_length=player_running_?2.75f:2.15f;
+            player_animation_phase_+=player_speed*dt*(6.28318530718f/stride_length);
+        }
     }else{
         player_turn_amount_+=std::max(-dt*4.0f,std::min(dt*4.0f,-player_turn_amount_));
-        player_animation_phase_+=dt*1.15f;
+        player_animation_phase_+=dt*0.72f;
     }
     intro_elapsed_=std::min(9.0f,intro_elapsed_+dt);
     if(mission_stage_==MissionStage::FindVehicle&&story_beat_==0&&intro_elapsed_>=4.0f){
