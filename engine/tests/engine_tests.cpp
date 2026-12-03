@@ -190,13 +190,16 @@ int main(){
     assert(!is_virtual_button_touch(action_button.center_x,action_button.center_y,combat_button));
     const VirtualButtonLayout portrait_action=virtual_action_button_layout(720,1280);
     assert(portrait_action.center_x<720.0f&&portrait_action.center_y<1280.0f);
-    // Pinch outward zooms in, pinch inward zooms out, and bounds stay safe.
-    assert(pinch_zoom_distance(14.0f,100.0f,200.0f)<14.0f);
-    assert(pinch_zoom_distance(14.0f,200.0f,100.0f)>14.0f);
-    assert(pinch_zoom_distance(8.0f,100.0f,1.0f)>=7.0f);
-    assert(std::abs(pinch_zoom_distance(14.0f,100.0f,100.0f)-14.0f)<1.0e-6f);
-    assert(pinch_zoom_distance(25.0f,100.0f,1000.0f)==7.0f);
-    assert(pinch_zoom_distance(25.0f,1000.0f,100.0f)==26.0f);
+    // Camera settings controls remain reachable in portrait and landscape.
+    const VirtualButtonLayout settings_landscape=virtual_settings_button_layout(2400,1080);
+    const VirtualButtonLayout settings_portrait=virtual_settings_button_layout(720,1280);
+    assert(settings_landscape.center_x<2400.0f&&settings_landscape.center_y<1080.0f);
+    assert(settings_portrait.center_x<720.0f&&settings_portrait.center_y<1280.0f);
+    const VirtualButtonLayout first_person=virtual_first_person_button_layout(720,1280);
+    const VirtualButtonLayout third_person=virtual_third_person_button_layout(720,1280);
+    assert(third_person.center_y>first_person.center_y);
+    assert(!is_virtual_button_touch(first_person.center_x,first_person.center_y,third_person));
+    assert(is_virtual_button_touch(settings_portrait.center_x,settings_portrait.center_y,settings_portrait));
     const VirtualButtonLayout jump_button=virtual_jump_button_layout(720,1280);
     const VirtualButtonLayout portrait_combat=virtual_combat_button_layout(720,1280);
     assert(jump_button.center_x>0.0f&&jump_button.center_x<720.0f);

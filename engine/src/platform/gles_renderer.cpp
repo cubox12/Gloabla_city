@@ -895,7 +895,8 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
        hud_cached_police_!=police||hud_cached_prompt_hash_!=prompt_hash||
        hud_cached_combat_hits_!=combat_hits||hud_cached_arrest_!=arrested||
        hud_cached_fps_!=fps_bucket||hud_cached_quality_level_!=quality_level||
-       hud_cached_resolution_percent_!=resolution_percent){
+       hud_cached_resolution_percent_!=resolution_percent||
+       hud_cached_camera_mode_!=(camera.settings_open?2:(camera.first_person?1:0))){
         hud_vertices_.clear();
         hud_vertices_.reserve(36000);
         auto add_vertex=[&](float px,float py,const Color&color){
@@ -989,6 +990,25 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
                 *combat_status?Color{1.0f,0.76f,0.30f,1}:muted);
         }
         if(arrested)draw_text("POLICIA: TE HAN DETENIDO",27,267,Color{1.0f,0.55f,0.30f,1});
+        if(camera.settings_open){
+            const float panel_w=std::min(420.0f,static_cast<float>(width_)-32.0f);
+            const float panel_h=310.0f;
+            const float panel_x=(static_cast<float>(width_)-panel_w)*0.5f;
+            const float panel_y=(static_cast<float>(height_)-panel_h)*0.5f;
+            rect(panel_x,panel_y,panel_w,panel_h,{0.012f,0.028f,0.040f,0.97f});
+            rect(panel_x,panel_y,panel_w,5.0f,{0.05f,0.76f,0.92f,1.0f});
+            draw_text("CONFIGURACION",panel_x+22.0f,panel_y+24.0f,white);
+            draw_text("MODO DE CAMARA",panel_x+22.0f,panel_y+58.0f,muted);
+            const VirtualButtonLayout first=virtual_first_person_button_layout(width_,height_);
+            const VirtualButtonLayout third=virtual_third_person_button_layout(width_,height_);
+            rect(panel_x+18.0f,first.center_y-first.radius*0.48f,panel_w-36.0f,first.radius*0.96f,
+                camera.first_person?Color{0.05f,0.38f,0.42f,1.0f}:Color{0.10f,0.15f,0.18f,1.0f});
+            rect(panel_x+18.0f,third.center_y-third.radius*0.48f,panel_w-36.0f,third.radius*0.96f,
+                !camera.first_person?Color{0.05f,0.38f,0.42f,1.0f}:Color{0.10f,0.15f,0.18f,1.0f});
+            draw_text("PRIMERA PERSONA",panel_x+32.0f,first.center_y-3.5f*scale,white);
+            draw_text("TERCERA PERSONA",panel_x+32.0f,third.center_y-3.5f*scale,white);
+            draw_text("TOCA UNA OPCION PARA GUARDAR",panel_x+22.0f,panel_y+panel_h-22.0f,muted);
+        }
         char performance_line[48]{};
         std::snprintf(performance_line,sizeof(performance_line),"FPS %02d Q %d RES %03d",
             fps_bucket,quality_level,resolution_percent);
@@ -1007,6 +1027,7 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
         hud_cached_combat_hits_=combat_hits;hud_cached_arrest_=arrested;
         hud_cached_fps_=fps_bucket;hud_cached_quality_level_=quality_level;
         hud_cached_resolution_percent_=resolution_percent;
+         hud_cached_camera_mode_=camera.settings_open?2:(camera.first_person?1:0);
         hud_cached_prompt_hash_=prompt_hash;
         hud_vertex_count_=static_cast<GLsizei>(hud_vertices_.size()/10U);
         glBindBuffer(GL_ARRAY_BUFFER,hud_vertex_buffer_);
@@ -1122,6 +1143,20 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
     disk(cam_x,cam_y,13.0f,{0.025f,0.07f,0.09f,0.20f});
     disk(cam_x,cam_y,5.0f,{0.78f,0.91f,0.94f,0.38f});
     // Separate context-action and melee buttons so one finger never triggers both.
+    const VirtualButtonLayout settings_button=virtual_settings_button_layout(width_,height_);
+    disk(settings_button.center_x,settings_button.center_y,settings_button.radius*1.08f,
+        {0.005f,0.018f,0.026f,0.34f});
+    disk(settings_button.center_x,settings_button.center_y,settings_button.radius*0.94f,
+        camera.settings_open?Color{0.05f,0.55f,0.62f,0.94f}:Color{0.035f,0.11f,0.14f,0.80f});
+    control_rect(settings_button.center_x-settings_button.radius*0.40f,
+        settings_button.center_y-settings_button.radius*0.20f,settings_button.radius*0.80f,2.5f,
+        {0.86f,0.95f,0.96f,0.95f});
+    control_rect(settings_button.center_x-settings_button.radius*0.40f,
+        settings_button.center_y,settings_button.radius*0.80f,2.5f,{0.86f,0.95f,0.96f,0.95f});
+    control_rect(settings_button.center_x-settings_button.radius*0.40f,
+        settings_button.center_y+settings_button.radius*0.20f,settings_button.radius*0.80f,2.5f,
+        {0.86f,0.95f,0.96f,0.95f});
+    if(!camera.settings_open){
     const VirtualButtonLayout action_button=virtual_action_button_layout(width_,height_);
     const float action_x=action_button.center_x,action_y=action_button.center_y;
     const float action_radius=action_button.radius;
@@ -1148,6 +1183,7 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
         control_rect(cx-cr*0.42f,cy-cr*0.16f,cr*0.22f,cr*0.42f,{1.0f,0.89f,0.76f,0.94f});
         control_rect(cx-cr*0.17f,cy-cr*0.27f,cr*0.22f,cr*0.52f,{1.0f,0.89f,0.76f,0.94f});
         control_rect(cx+cr*0.08f,cy-cr*0.23f,cr*0.22f,cr*0.48f,{1.0f,0.89f,0.76f,0.94f});
+    }
     }
     glBindBuffer(GL_ARRAY_BUFFER,control_vertex_buffer_);
     glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(control_vertices_.size()*sizeof(float)),
@@ -1177,11 +1213,20 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
         current_render_scale_=1.0f;
     }
     const Vec3 player=world.player_position();
-    const Vec3 target{player.x,1.0f+player.y*0.62f,player.z};
-    const float horizontal=camera.distance*std::cos(camera.pitch);
-    const Vec3 eye{target.x+std::sin(camera.yaw)*horizontal,
-        target.y+std::sin(camera.pitch)*camera.distance,
-        target.z+std::cos(camera.yaw)*horizontal};
+    Vec3 target{player.x,1.0f+player.y*0.62f,player.z};
+    Vec3 eye{};
+    if(camera.first_person&&!world.player_in_vehicle()){
+        eye={player.x-std::sin(camera.yaw)*0.24f,player.y+1.62f,
+             player.z-std::cos(camera.yaw)*0.24f};
+        target={eye.x-std::sin(camera.yaw)*12.0f,
+                eye.y+std::sin(camera.pitch-0.46f)*12.0f,
+                eye.z-std::cos(camera.yaw)*12.0f};
+    }else{
+        const float horizontal=camera.distance*std::cos(camera.pitch);
+        eye={target.x+std::sin(camera.yaw)*horizontal,
+            target.y+std::sin(camera.pitch)*camera.distance,
+            target.z+std::cos(camera.yaw)*horizontal};
+    }
     const Mat4 view=look_at(eye,target);
     const Mat4 vp=multiply(perspective(.92f,static_cast<float>(width_)/static_cast<float>(height_),.1f,360.0f),view);
     const auto planes=extract_planes(vp);

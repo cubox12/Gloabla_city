@@ -89,17 +89,22 @@ inline VirtualStickOutput map_virtual_stick(float x, float y,
     return out;
 }
 
-inline float pinch_zoom_distance(float camera_distance,float previous_separation,
-                                 float current_separation) noexcept {
-    constexpr float minimum_distance=7.0f;
-    constexpr float maximum_distance=26.0f;
-    const float safe_distance=std::isfinite(camera_distance)?camera_distance:14.0f;
-    if(!std::isfinite(previous_separation)||!std::isfinite(current_separation)||
-       previous_separation<8.0f||current_separation<8.0f)
-        return std::max(minimum_distance,std::min(maximum_distance,safe_distance));
-    const float scaled=safe_distance*previous_separation/current_separation;
-    if(!std::isfinite(scaled))return safe_distance;
-    return std::max(minimum_distance,std::min(maximum_distance,scaled));
+inline VirtualButtonLayout virtual_settings_button_layout(int width,int height) noexcept {
+    const float w=static_cast<float>(std::max(1,width));
+    const float h=static_cast<float>(std::max(1,height));
+    const float radius=std::max(24.0f,std::min(34.0f,std::min(w,h)*0.035f));
+    return {w-radius-16.0f,std::max(radius+12.0f,h*0.16f),radius};
+}
+inline VirtualButtonLayout virtual_first_person_button_layout(int width,int height) noexcept {
+    const float w=static_cast<float>(std::max(1,width));
+    const float h=static_cast<float>(std::max(1,height));
+    const float radius=std::max(38.0f,std::min(62.0f,std::min(w,h)*0.065f));
+    return {w*0.5f,h*0.5f+radius*0.25f,radius};
+}
+inline VirtualButtonLayout virtual_third_person_button_layout(int width,int height) noexcept {
+    VirtualButtonLayout first=virtual_first_person_button_layout(width,height);
+    first.center_y+=first.radius*2.15f;
+    return first;
 }
 
 struct WorldMovement {

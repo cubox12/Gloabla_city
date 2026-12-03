@@ -2,6 +2,9 @@
 
 Native C++17 / Android NativeActivity / OpenGL ES 3.0 runtime for GLOBAL CITY.
 
+## Controls and camera
+- Tap the sliders icon in the upper-right HUD to open settings; select first-person or third-person. The choice is saved in the app's private data. Drag on the right side to rotate the view. Pinch-to-zoom is not used.
+
 ## Large-world architecture
 - Procedural 6144 x 6144 world grid (96 x 96 chunks, each 64 world units). Macro-zones are spatially coherent: a dense central downtown, east-side industrial yards, a low-rise old quarter to the west, residential streets to the south, a market/office strip to the north and a mixed outer belt. Each zone uses different height ranges, facade palettes, ground tones, lot offsets and ground-floor architecture; warehouse shutters, historic cornices, home planters and market awnings break the repeated-block silhouette. Landmark chunks add a downtown mast, twin factory stacks, an old-quarter clock tower, a market gate canopy and a residential rooftop garden.
 - Lazy chunk generation around the player; 5 x 5 active window (25 resident chunks maximum).
