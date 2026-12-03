@@ -63,8 +63,10 @@ HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensi
             pose.right_knee_bend=0.035f*amount+pose.right_foot_lift*1.45f;
             pose.left_arm_swing=-cycle*arm_stride*amount;
             pose.right_arm_swing=-pose.left_arm_swing;
-            pose.left_arm_bend=(running?0.48f:0.12f)*amount;
+            pose.left_arm_bend=(running?0.42f:0.10f)*amount;
             pose.right_arm_bend=pose.left_arm_bend;
+            pose.left_elbow_bend=(running?0.72f:0.28f)*amount;
+            pose.right_elbow_bend=pose.left_elbow_bend;
             pose.left_foot_pitch=-pose.left_foot_lift*1.8f+std::max(0.0f,-cycle)*0.045f;
             pose.right_foot_pitch=-pose.right_foot_lift*1.8f+std::max(0.0f,cycle)*0.045f;
             pose.body_bob=amount*(running?0.036f:0.020f)*
@@ -83,7 +85,8 @@ HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensi
             pose.left_foot_lift=pose.right_foot_lift=0.13f;
             pose.left_knee_bend=pose.right_knee_bend=0.62f;
             pose.left_arm_swing=-0.34f;pose.right_arm_swing=-0.34f;
-            pose.left_arm_bend=pose.right_arm_bend=0.28f;
+            pose.left_arm_bend=pose.right_arm_bend=0.22f;
+            pose.left_elbow_bend=pose.right_elbow_bend=0.52f;
             pose.body_bob=0.035f*std::sin(phase*0.5f);
             pose.body_roll=0.018f*std::sin(phase*0.7f);
             pose.torso_lean=-0.035f;pose.head_pitch=-0.025f;
@@ -94,6 +97,7 @@ HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensi
             pose.left_knee_bend=0.78f*compression;pose.right_knee_bend=0.78f*compression;
             pose.left_arm_swing=-0.20f*compression;pose.right_arm_swing=-0.20f*compression;
             pose.left_arm_bend=pose.right_arm_bend=0.12f*compression;
+            pose.left_elbow_bend=pose.right_elbow_bend=0.30f*compression;
             pose.torso_lean=0.13f*compression;pose.torso_pitch=0.045f*compression;
             pose.body_bob=-0.055f*compression;
             pose.body_roll=0.025f*std::sin(phase*2.0f)*compression;
@@ -115,6 +119,7 @@ HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensi
             pose.left_arm_swing=0.08f*std::sin(phase*2.6f);
             pose.right_arm_swing=0.12f*std::sin(phase*2.6f+pi*0.5f);
             pose.left_arm_bend=pose.right_arm_bend=0.22f;
+            pose.left_elbow_bend=pose.right_elbow_bend=0.62f;
             pose.torso_lean=0.045f;
             pose.torso_pitch=0.015f;
             pose.body_bob=0.006f*std::sin(phase*2.6f);
@@ -125,6 +130,7 @@ HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensi
             pose.left_arm_swing=0.10f+0.08f*std::sin(phase*1.7f);
             pose.right_arm_swing=-0.10f+0.08f*std::sin(phase*1.7f+pi);
             pose.left_arm_bend=pose.right_arm_bend=0.24f;
+            pose.left_elbow_bend=pose.right_elbow_bend=0.68f;
             pose.body_bob=0.009f*std::sin(phase*1.7f);
             pose.body_roll=0.010f*std::sin(phase*0.7f);
             pose.head_yaw=0.16f*std::sin(phase*0.48f);
@@ -143,6 +149,8 @@ HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensi
             pose.right_arm_swing=0.075f+0.095f*std::sin(phase*1.7f+0.8f);
             pose.left_arm_bend=0.18f;
             pose.right_arm_bend=0.32f;
+            pose.left_elbow_bend=0.48f;
+            pose.right_elbow_bend=0.82f;
             pose.torso_lean=0.025f+0.025f*std::sin(phase*1.25f);
             pose.torso_twist=0.018f*std::sin(phase*1.1f);
             pose.body_bob=0.006f*std::sin(phase*2.5f);
@@ -155,6 +163,8 @@ HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensi
             pose.left_arm_swing=0.12f*strike*amount;
             pose.right_arm_bend=0.20f+0.28f*strike;
             pose.left_arm_bend=0.16f;
+            pose.right_elbow_bend=0.18f+0.92f*strike;
+            pose.left_elbow_bend=0.42f;
             pose.torso_lean=0.12f*strike*amount;
             pose.torso_twist=-0.10f*strike*amount;
             pose.body_roll=0.035f*strike*amount;
@@ -186,6 +196,7 @@ HumanoidPose blend_humanoid_pose(const HumanoidPose&from,const HumanoidPose&to,f
     GE_BLEND_POSE_FIELD(left_foot_slide);GE_BLEND_POSE_FIELD(right_foot_slide);
     GE_BLEND_POSE_FIELD(left_arm_swing);GE_BLEND_POSE_FIELD(right_arm_swing);
     GE_BLEND_POSE_FIELD(left_arm_bend);GE_BLEND_POSE_FIELD(right_arm_bend);
+    GE_BLEND_POSE_FIELD(left_elbow_bend);GE_BLEND_POSE_FIELD(right_elbow_bend);
     GE_BLEND_POSE_FIELD(left_knee_bend);GE_BLEND_POSE_FIELD(right_knee_bend);
     GE_BLEND_POSE_FIELD(left_foot_pitch);GE_BLEND_POSE_FIELD(right_foot_pitch);
     GE_BLEND_POSE_FIELD(torso_lean);GE_BLEND_POSE_FIELD(head_yaw);

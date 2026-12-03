@@ -209,6 +209,9 @@ int main(){
     const HumanoidPose punch_pose=evaluate_humanoid_pose(AnimationClip::Punch,1.5707963f,1.0f);
     assert(run_pose.left_hip_swing>walk_pose.left_hip_swing);
     assert(run_pose.left_arm_bend>walk_pose.left_arm_bend);
+    assert(run_pose.left_elbow_bend>walk_pose.left_elbow_bend);
+    assert(talk_pose.right_elbow_bend>talk_pose.left_elbow_bend);
+    assert(punch_pose.right_elbow_bend>punch_pose.left_elbow_bend);
     assert(run_pose.torso_lean>walk_pose.torso_lean);
     assert(std::abs(run_pose.right_foot_pitch)>std::abs(walk_pose.right_foot_pitch));
     assert(walk_contact.left_foot_lift==0.0f&&walk_stance.left_foot_lift==0.0f);
