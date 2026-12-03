@@ -42,6 +42,12 @@ inline VirtualButtonLayout virtual_jump_button_layout(int width,int height) noex
             action.center_y-action.radius*2.48f,action.radius*0.90f};
 }
 
+inline bool is_virtual_rect_touch(float x,float y,float center_x,float center_y,
+                                  float half_width,float half_height) noexcept {
+    return std::abs(x-center_x)<=std::max(0.0f,half_width)&&
+           std::abs(y-center_y)<=std::max(0.0f,half_height);
+}
+
 inline bool is_virtual_button_touch(float x,float y,const VirtualButtonLayout&layout,
                                     float hit_scale=1.30f) noexcept {
     const float dx=x-layout.center_x,dy=y-layout.center_y;
