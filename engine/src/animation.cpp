@@ -18,9 +18,18 @@ FootCycleSample evaluate_foot_cycle(float phase,float stride,float stance_fracti
         return {(0.5f-stance)*range,0.0f};
     }
     const float swing=(normalized-stance_fraction)/(1.0f-stance_fraction);
-    const float eased=swing*swing*(3.0f-2.0f*swing);
+    const float swing_duration=1.0f-stance_fraction;
+    const float m0=-stride*swing_duration*amount;
+    const float m1=m0;
+    const float u2=swing*swing,u3=u2*swing;
+    const float h00=2.0f*u3-3.0f*u2+1.0f;
+    const float h10=u3-2.0f*u2+swing;
+    const float h01=-2.0f*u3+3.0f*u2;
+    const float h11=u3-u2;
+    const float slide=h00*(-0.5f*range)+h10*m0+
+        h01*(0.5f*range)+h11*m1;
     const float lift_sine=std::sin(pi*swing);
-    return {(-0.5f+eased)*range,lift_sine*lift_sine*lift_height*amount};
+    return {slide,lift_sine*lift_sine*lift_height*amount};
 }
 }
 HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensity) noexcept {

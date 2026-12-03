@@ -151,6 +151,23 @@ int main(){
     const HumanoidPose walk_contact=evaluate_humanoid_pose(AnimationClip::Walk,0.0f,1.0f);
     const HumanoidPose walk_stance=evaluate_humanoid_pose(AnimationClip::Walk,3.0f,1.0f);
     const HumanoidPose walk_repeat=evaluate_humanoid_pose(AnimationClip::Walk,4.8f+6.2831853f,1.0f);
+    constexpr float gait_tau=6.28318530718f;
+    constexpr float gait_epsilon=0.001f;
+    const float stance_edge=gait_tau*0.62f;
+    const float stance_edge_value=evaluate_humanoid_pose(
+        AnimationClip::Walk,stance_edge,1.0f).left_foot_slide;
+    const float stance_edge_before=(stance_edge_value-evaluate_humanoid_pose(
+        AnimationClip::Walk,stance_edge-gait_epsilon,1.0f).left_foot_slide)/gait_epsilon;
+    const float stance_edge_after=(evaluate_humanoid_pose(
+        AnimationClip::Walk,stance_edge+gait_epsilon,1.0f).left_foot_slide-
+        stance_edge_value)/gait_epsilon;
+    const float cycle_edge_value=evaluate_humanoid_pose(
+        AnimationClip::Walk,gait_tau,1.0f).left_foot_slide;
+    const float cycle_edge_before=(cycle_edge_value-evaluate_humanoid_pose(
+        AnimationClip::Walk,gait_tau-gait_epsilon,1.0f).left_foot_slide)/gait_epsilon;
+    const float cycle_edge_after=(evaluate_humanoid_pose(
+        AnimationClip::Walk,gait_tau+gait_epsilon,1.0f).left_foot_slide-
+        cycle_edge_value)/gait_epsilon;
     const HumanoidPose jump_pose=evaluate_humanoid_pose(AnimationClip::Jump,0.8f,1.0f);
     const HumanoidPose land_pose=evaluate_humanoid_pose(AnimationClip::Land,0.2f,1.0f);
     const HumanoidPose blended_stride=blend_humanoid_pose(walk_pose,run_pose,0.5f);
@@ -169,6 +186,8 @@ int main(){
     assert(walk_contact.left_foot_slide>0.0f&&walk_stance.left_foot_slide<0.0f);
     assert(std::abs(walk_repeat.left_foot_slide-walk_swing.left_foot_slide)<1.0e-5f);
     assert(std::abs(walk_repeat.left_foot_lift-walk_swing.left_foot_lift)<1.0e-5f);
+    assert(std::abs(stance_edge_before-stance_edge_after)<0.02f);
+    assert(std::abs(cycle_edge_before-cycle_edge_after)<0.02f);
     assert(jump_pose.left_knee_bend>walk_pose.left_knee_bend);
     assert(land_pose.left_knee_bend>walk_pose.left_knee_bend);
     assert(blended_stride.left_hip_swing>walk_pose.left_hip_swing&&
