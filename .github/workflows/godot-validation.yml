@@ -108,7 +108,11 @@ jobs:
           printf '%s\n' "$BADGING" > "$BADGING_FILE"
           grep -F "package: name='com.globalcity.app'" "$BADGING_FILE"
           grep -F "versionName='0.1'" "$BADGING_FILE"
-          grep -F "application-label:'GLOBAL CITY-BETA'" "$BADGING_FILE"
+          MANIFEST_TREE="$("$AAPT" dump xmltree "$APK" AndroidManifest.xml)"
+          MANIFEST_TREE_FILE="/tmp/global-city-beta-manifest-tree.txt"
+          printf '%s\n' "$MANIFEST_TREE" > "$MANIFEST_TREE_FILE"
+          grep -F 'GLOBAL CITY-BETA' "$MANIFEST_TREE_FILE"
+          grep -F 'com.globalcity.engine.GlobalCityActivity' "$MANIFEST_TREE_FILE"
           grep -F "launchable-activity: name='com.globalcity.engine.GlobalCityActivity'" "$BADGING_FILE"
       - uses: actions/setup-python@v5
         with:
