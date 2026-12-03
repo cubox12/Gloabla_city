@@ -29,8 +29,8 @@ int main(){
     const FixedStepBatch invalid=fixed_clock.advance(std::numeric_limits<float>::quiet_NaN());
     assert(invalid.steps==0U);
     fixed_clock.reset();
-    const FixedStepBatch sixty_hz=fixed_clock.advance(FixedStepClock::kStepSeconds);
-    assert(sixty_hz.steps==1U&&sixty_hz.interpolation_alpha<1.0e-5f);
+    const FixedStepBatch fixed_tick=fixed_clock.advance(FixedStepClock::kStepSeconds);
+    assert(fixed_tick.steps==1U&&fixed_tick.interpolation_alpha<1.0e-5f);
 
     // Keyboard aliases and opposing keys remain independent on key-up.
     KeyboardControls keyboard;
