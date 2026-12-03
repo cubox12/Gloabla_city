@@ -992,7 +992,7 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
         if(arrested)draw_text("POLICIA: TE HAN DETENIDO",27,267,Color{1.0f,0.55f,0.30f,1});
         if(camera.settings_open){
             const float panel_w=std::min(420.0f,static_cast<float>(width_)-32.0f);
-            const float panel_h=310.0f;
+            const float panel_h=350.0f;
             const float panel_x=(static_cast<float>(width_)-panel_w)*0.5f;
             const float panel_y=(static_cast<float>(height_)-panel_h)*0.5f;
             rect(panel_x,panel_y,panel_w,panel_h,{0.012f,0.028f,0.040f,0.97f});
