@@ -97,8 +97,19 @@ jobs:
             LIB="/tmp/global-city-beta-apk/lib/$ABI/libglobalengine.so"
             test -s "$LIB"
             SYMBOLS="$("$NM" -D --defined-only "$LIB")"
-            printf '%s\n' "$SYMBOLS"
-            grep -Eq '[[:space:]]ANativeActivity_onCreate
+            SYMBOL_FILE="/tmp/global-city-beta-symbols-$ABI.txt"
+            printf '%s\n' "$SYMBOLS" > "$SYMBOL_FILE"
+            grep -Eq '[[:space:]]ANativeActivity_onCreate$' "$SYMBOL_FILE"
+            grep -Eq '[[:space:]]android_main$' "$SYMBOL_FILE"
+          done
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          BADGING_FILE="/tmp/global-city-beta-badging.txt"
+          printf '%s\n' "$BADGING" > "$BADGING_FILE"
+          grep -F "package: name='com.globalcity.app'" "$BADGING_FILE"
+          grep -F "versionName='0.1'" "$BADGING_FILE"
+          grep -F "application-label:'GLOBAL CITY-BETA'" "$BADGING_FILE"
+          grep -F "launchable-activity: name='com.globalcity.engine.GlobalCityActivity'" "$BADGING_FILE"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
