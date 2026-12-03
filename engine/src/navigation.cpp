@@ -165,7 +165,6 @@ bool CityNavigation::find_path(const Vec3& start,const Vec3& goal,
                 if(std::abs(last.x-corner.x)+std::abs(last.z-corner.z)>cell_size*0.35f)
                     output.push_back(corner);
             }
-            previous=current;
             current=next;
             direction_x=next_direction_x;
             direction_z=next_direction_z;
