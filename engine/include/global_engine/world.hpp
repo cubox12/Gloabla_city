@@ -95,6 +95,7 @@ public:
     Vec3 render_player_position() const noexcept;
     void set_render_interpolation(float alpha) noexcept;
     float player_speed_mps() const noexcept;
+    float player_longitudinal_acceleration_mps2() const noexcept { return player_longitudinal_acceleration_; }
     bool player_running() const noexcept { return player_running_; }
     bool player_airborne() const noexcept { return !player_on_ground_; }
     float player_land_blend() const noexcept { return player_land_timer_/0.24f; }
@@ -276,6 +277,7 @@ private:
     Vec3 previous_player_position_{};
     Vec3 previous_player_facing_{0.0f,0.0f,-1.0f};
     float player_animation_phase_{0.0f};
+    float player_longitudinal_acceleration_{0.0f};
     float previous_player_animation_phase_{0.0f};
     float render_interpolation_{1.0f};
     Vec3 previous_player_vehicle_position_{},previous_police_position_{};

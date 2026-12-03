@@ -226,6 +226,18 @@ int main(){
     assert(land_pose.left_knee_bend>walk_pose.left_knee_bend);
     assert(blended_stride.left_hip_swing>walk_pose.left_hip_swing&&
            blended_stride.left_hip_swing<run_pose.left_hip_swing);
+    HumanoidPose accelerating_pose=walk_pose;
+    HumanoidPose braking_pose=walk_pose;
+    apply_humanoid_acceleration(accelerating_pose,18.0f);
+    apply_humanoid_acceleration(braking_pose,-24.0f);
+    assert(accelerating_pose.torso_lean<walk_pose.torso_lean);
+    assert(braking_pose.torso_lean>walk_pose.torso_lean);
+    assert(braking_pose.left_knee_bend>walk_pose.left_knee_bend);
+    assert(braking_pose.right_elbow_bend>walk_pose.right_elbow_bend);
+    const float invalid_acceleration=std::numeric_limits<float>::infinity();
+    HumanoidPose finite_pose=walk_pose;
+    apply_humanoid_acceleration(finite_pose,invalid_acceleration);
+    assert(std::abs(finite_pose.torso_lean-walk_pose.torso_lean)<1.0e-6f);
     assert(work_pose.left_arm_swing!=0.0f&&work_pose.right_arm_swing!=0.0f);
     assert(sit_pose.left_knee_bend>0.0f&&sit_pose.right_knee_bend>0.0f);
     assert(sleep_pose.body_bob>0.0f);
@@ -304,6 +316,14 @@ int main(){
     assert(!is_virtual_button_touch(jump_button.center_x,jump_button.center_y,portrait_action));
     assert(!is_virtual_button_touch(jump_button.center_x,jump_button.center_y,portrait_combat));
     assert(is_virtual_button_touch(jump_button.center_x,jump_button.center_y,jump_button,0.90f));
+
+    CityWorld acceleration_world;
+    for(int i=0;i<12;++i)acceleration_world.update(1.0f/60.0f,{0.0f,-1.0f,false});
+    assert(acceleration_world.player_longitudinal_acceleration_mps2()>0.0f);
+    for(int i=0;i<12;++i)acceleration_world.update(1.0f/60.0f,{0.0f,0.0f,false});
+    assert(acceleration_world.player_longitudinal_acceleration_mps2()<0.0f);
+    for(int i=0;i<120;++i)acceleration_world.update(1.0f/60.0f,{0.0f,0.0f,false});
+    assert(std::abs(acceleration_world.player_longitudinal_acceleration_mps2())<0.1f);
 
     CityWorld world;
     assert(world.streaming_stats().active_chunks==25);

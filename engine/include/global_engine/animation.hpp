@@ -22,5 +22,6 @@ struct HumanoidPose {
 // Shared low-cost pose driver. Renderers may skin a mesh from these joint channels;
 // the current GLES renderer consumes them to articulate procedural limb segments.
 HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensity) noexcept;
+void apply_humanoid_acceleration(HumanoidPose& pose,float longitudinal_acceleration) noexcept;
 HumanoidPose blend_humanoid_pose(const HumanoidPose&from,const HumanoidPose&to,float blend) noexcept;
 } // namespace global_engine

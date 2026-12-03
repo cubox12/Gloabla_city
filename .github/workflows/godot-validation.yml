@@ -96,11 +96,116 @@ jobs:
           for ABI in arm64-v8a x86_64; do
             LIB="/tmp/global-city-beta-apk/lib/$ABI/libglobalengine.so"
             test -s "$LIB"
-            "$NM" -D --defined-only "$LIB" | grep -Eq '[[:space:]]ANativeActivity_onCreate$'
-            "$NM" -D --defined-only "$LIB" | grep -Eq '[[:space:]]android_main$'
+            SYMBOLS="$("$NM" -D --defined-only "$LIB")"
+            printf '%s\n' "$SYMBOLS"
+            grep -Eq '[[:space:]]ANativeActivity_onCreate
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Launch app and check rendered frame on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            test -s "$GITHUB_WORKSPACE/android/app/build/outputs/apk/debug/app-debug.apk"
+            adb install -r "$GITHUB_WORKSPACE/android/app/build/outputs/apk/debug/app-debug.apk"
+            adb shell monkey -p com.globalcity.app 1
+            sleep 6
+            adb shell pidof com.globalcity.app
+            adb logcat -d -s GlobalEngine:V AndroidRuntime:E > /tmp/global-city-beta-log.txt
+            grep -F "GLOBAL CITY-BETA 0.1 native entry point reached" /tmp/global-city-beta-log.txt
+            grep -F "GLES ready:" /tmp/global-city-beta-log.txt
+            grep -E "Directional shadow map ready|Directional shadows disabled before framebuffer|Shadow map framebuffer unavailable|Directional shadows inactive" /tmp/global-city-beta-log.txt
+            adb exec-out screencap -p > /tmp/global-city-beta-screen.png
+            cp /tmp/global-city-beta-screen.png "$GITHUB_WORKSPACE/global-city-beta-screen.png"
+            python -m pip install --quiet pillow
+            python -c 'from PIL import Image; im=Image.open("/tmp/global-city-beta-screen.png").convert("RGB"); w,h=im.size; p=list(im.crop((w//4,h//4,3*w//4,3*h//4)).getdata()); ratio=sum(1 for c in p if max(c)>20)/len(p); print(f"non-black center pixels: {ratio:.1%}"); assert ratio>0.05, "rendered frame is nearly black"'
+      
+      - name: Upload native debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: global-city-beta-0.1-arm64-x86_64-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload emulator visual QA screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: global-city-beta-visual-qa
+          path: global-city-beta-screen.png
+          if-no-files-found: error
+          retention-days: 14
+ <<< "$SYMBOLS"
+            grep -Eq '[[:space:]]android_main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Launch app and check rendered frame on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            test -s "$GITHUB_WORKSPACE/android/app/build/outputs/apk/debug/app-debug.apk"
+            adb install -r "$GITHUB_WORKSPACE/android/app/build/outputs/apk/debug/app-debug.apk"
+            adb shell monkey -p com.globalcity.app 1
+            sleep 6
+            adb shell pidof com.globalcity.app
+            adb logcat -d -s GlobalEngine:V AndroidRuntime:E > /tmp/global-city-beta-log.txt
+            grep -F "GLOBAL CITY-BETA 0.1 native entry point reached" /tmp/global-city-beta-log.txt
+            grep -F "GLES ready:" /tmp/global-city-beta-log.txt
+            grep -E "Directional shadow map ready|Directional shadows disabled before framebuffer|Shadow map framebuffer unavailable|Directional shadows inactive" /tmp/global-city-beta-log.txt
+            adb exec-out screencap -p > /tmp/global-city-beta-screen.png
+            cp /tmp/global-city-beta-screen.png "$GITHUB_WORKSPACE/global-city-beta-screen.png"
+            python -m pip install --quiet pillow
+            python -c 'from PIL import Image; im=Image.open("/tmp/global-city-beta-screen.png").convert("RGB"); w,h=im.size; p=list(im.crop((w//4,h//4,3*w//4,3*h//4)).getdata()); ratio=sum(1 for c in p if max(c)>20)/len(p); print(f"non-black center pixels: {ratio:.1%}"); assert ratio>0.05, "rendered frame is nearly black"'
+      
+      - name: Upload native debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: global-city-beta-0.1-arm64-x86_64-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload emulator visual QA screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: global-city-beta-visual-qa
+          path: global-city-beta-screen.png
+          if-no-files-found: error
+          retention-days: 14
+ <<< "$SYMBOLS"
           done
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "versionName='0.1'"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -F 'GLOBAL CITY-BETA'
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          printf '%s\n' "$BADGING"
+          grep -F "package: name='com.globalcity.app'" <<< "$BADGING"
+          grep -F "versionName='0.1'" <<< "$BADGING"
+          grep -F "application-label:'GLOBAL CITY-BETA'" <<< "$BADGING"
+          grep -F "launchable-activity: name='com.globalcity.engine.GlobalCityActivity'" <<< "$BADGING"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

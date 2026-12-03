@@ -184,6 +184,20 @@ HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensi
     }
     return pose;
 }
+void apply_humanoid_acceleration(HumanoidPose& pose,float longitudinal_acceleration) noexcept {
+    if(!std::isfinite(longitudinal_acceleration))return;
+    const float load=std::max(-1.0f,std::min(1.0f,longitudinal_acceleration/18.0f));
+    const float braking=std::max(0.0f,-load);
+    pose.torso_lean-=load*0.055f;
+    pose.torso_pitch-=load*0.032f;
+    pose.head_pitch+=load*0.018f;
+    pose.left_arm_swing+=load*0.028f;
+    pose.right_arm_swing+=load*0.028f;
+    pose.left_knee_bend+=braking*0.12f;
+    pose.right_knee_bend+=braking*0.12f;
+    pose.left_elbow_bend+=braking*0.07f;
+    pose.right_elbow_bend+=braking*0.07f;
+}
 HumanoidPose blend_humanoid_pose(const HumanoidPose&from,const HumanoidPose&to,float blend) noexcept {
     const float t=std::isfinite(blend)?std::max(0.0f,std::min(1.0f,blend)):0.0f;
     const float inv=1.0f-t;

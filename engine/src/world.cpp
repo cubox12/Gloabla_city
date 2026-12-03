@@ -51,7 +51,8 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
                       Color hair={0.075f,0.065f,0.055f,1.0f},int outfit_style=0,
                       float body_height=1.0f,float body_width=1.0f,
                       AnimationClip clip=AnimationClip::Walk,bool low_detail_mesh=false,
-                      float turn_amount=0.0f,bool protagonist=false,float run_blend=-1.0f) {
+                      float turn_amount=0.0f,bool protagonist=false,float run_blend=-1.0f,
+                      float longitudinal_acceleration=0.0f) {
     const std::size_t first_part=out.size();
     const Color shoes{0.055f,0.062f,0.072f,1.0f};
     const float forward_length=std::sqrt(forward.x*forward.x+forward.z*forward.z);
@@ -64,14 +65,17 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
         const HumanoidPose run=evaluate_humanoid_pose(AnimationClip::Run,phase,intensity);
         pose=blend_humanoid_pose(walk,run,run_blend);
     }
+    if(protagonist)apply_humanoid_acceleration(pose,longitudinal_acceleration);
     const float turn=std::max(-1.0f,std::min(1.0f,
         std::isfinite(turn_amount)?turn_amount:0.0f));
     const bool turning_run=clip==AnimationClip::Run;
-    pose.body_roll+=turn*(turning_run?0.095f:0.060f);
-    pose.torso_twist+=turn*(turning_run?0.125f:0.090f);
-    pose.torso_lean+=std::abs(turn)*(turning_run?0.024f:0.014f);
-    pose.left_arm_swing-=turn*(turning_run?0.045f:0.030f);
-    pose.right_arm_swing+=turn*(turning_run?0.045f:0.030f);
+    const float turn_run_blend=run_blend>=0.0f?
+        std::max(0.0f,std::min(1.0f,run_blend)):(turning_run?1.0f:0.0f);
+    pose.body_roll+=turn*(0.060f+0.035f*turn_run_blend);
+    pose.torso_twist+=turn*(0.090f+0.035f*turn_run_blend);
+    pose.torso_lean+=std::abs(turn)*(0.014f+0.010f*turn_run_blend);
+    pose.left_arm_swing-=turn*(0.030f+0.015f*turn_run_blend);
+    pose.right_arm_swing+=turn*(0.030f+0.015f*turn_run_blend);
     pose.head_yaw-=turn*0.050f;
     const float swing=pose.left_hip_swing;
     const float opposite=pose.right_hip_swing;
@@ -1300,7 +1304,8 @@ WorldChunk CityWorld::generate_chunk(int cx,int cz)const{
 
 void CityWorld::reset(){
     player_position_={};player_velocity_={};player_facing_={0.0f,0.0f,-1.0f};
-    player_animation_phase_=0.0f;player_turn_amount_=0.0f;player_vertical_velocity_=0.0f;
+    player_animation_phase_=0.0f;player_longitudinal_acceleration_=0.0f;
+    player_turn_amount_=0.0f;player_vertical_velocity_=0.0f;
     player_land_timer_=0.0f;player_on_ground_=true;player_running_=false;
     npc_elapsed_=0.0f;intro_elapsed_=0.0f;
     player_action_timer_=0.0f;player_action_=PlayerAction::None;
@@ -2503,6 +2508,7 @@ void CityWorld::update(float delta,const InputState&input){
     const float air_control=player_on_ground_?1.0f:0.62f;
     const float target_speed=len>0.12f?(input.sprint?kRunSpeed:kWalkSpeed)*len*air_control:0.0f;
     const Vec3 desired_velocity=len>0.12f?Vec3{ix/len*target_speed,0.0f,iz/len*target_speed}:Vec3{};
+    const Vec3 velocity_before_response=player_velocity_;
     const Vec3 velocity_delta=desired_velocity-player_velocity_;
     const float delta_length=std::sqrt(velocity_delta.x*velocity_delta.x+velocity_delta.z*velocity_delta.z);
     const float current_speed=std::sqrt(player_velocity_.x*player_velocity_.x+player_velocity_.z*player_velocity_.z);
@@ -2519,6 +2525,28 @@ void CityWorld::update(float delta,const InputState&input){
         next=player_position_;
         next.z=std::max(-kWorldHalfSize+kPlayerRadius,std::min(kWorldHalfSize-kPlayerRadius,next.z+player_velocity_.z*dt));
         if(!collides_with_building(next))player_position_.z=next.z;else player_velocity_.z=0;
+    }
+    if(!player_vehicle_occupied_&&dt>1.0e-4f){
+        float reference_x=player_velocity_.x,reference_z=player_velocity_.z;
+        float reference_speed=std::sqrt(reference_x*reference_x+reference_z*reference_z);
+        if(reference_speed<0.18f){
+            reference_x=velocity_before_response.x;
+            reference_z=velocity_before_response.z;
+            reference_speed=std::sqrt(reference_x*reference_x+reference_z*reference_z);
+        }
+        float measured_acceleration=0.0f;
+        if(reference_speed>=0.18f){
+            const float acceleration_x=(player_velocity_.x-velocity_before_response.x)/dt;
+            const float acceleration_z=(player_velocity_.z-velocity_before_response.z)/dt;
+            measured_acceleration=(acceleration_x*reference_x+acceleration_z*reference_z)/reference_speed;
+        }
+        const float target_acceleration=std::max(-kBraking,
+            std::min(kAcceleration,measured_acceleration));
+        const float response=1.0f-std::exp(-dt*10.0f);
+        player_longitudinal_acceleration_+=(target_acceleration-
+            player_longitudinal_acceleration_)*response;
+    }else{
+        player_longitudinal_acceleration_*=std::exp(-dt*10.0f);
     }
     sync_chunks();
     const float anchor_dx=player_position_.x-npc_anchor_position_.x;
@@ -2610,6 +2638,8 @@ void CityWorld::update(float delta,const InputState&input){
     const float player_speed=std::sqrt(player_velocity_.x*player_velocity_.x+
         player_velocity_.z*player_velocity_.z);
     player_running_=!player_vehicle_occupied_&&player_speed>kRunBlendThreshold;
+    const float run_blend=std::max(0.0f,std::min(1.0f,
+        (player_speed-kRunBlendThreshold)/(kRunSpeed-kRunBlendThreshold)));
     if(!player_vehicle_occupied_&&player_speed>0.10f){
         constexpr float pi=3.14159265358979323846f;
         const float desired_heading=std::atan2(player_velocity_.x,player_velocity_.z);
@@ -2618,14 +2648,14 @@ void CityWorld::update(float delta,const InputState&input){
         while(angle_delta>pi)angle_delta-=2.0f*pi;
         while(angle_delta< -pi)angle_delta+=2.0f*pi;
         player_turn_amount_=std::max(-1.0f,std::min(1.0f,angle_delta*1.6f));
-        const float max_turn=(player_running_?7.6f:11.0f)*dt;
+        const float max_turn=(11.0f+(7.6f-11.0f)*run_blend)*dt;
         current_heading+=std::max(-max_turn,std::min(max_turn,angle_delta));
         player_facing_={std::sin(current_heading),0.0f,std::cos(current_heading)};
         // A gait cycle advances with distance, not elapsed time. This prevents
         // the legs from skating when acceleration/braking leaves the player
         // moving too slowly to complete a meaningful step.
         if(player_speed>0.42f){
-            const float stride_length=player_running_?2.75f:2.15f;
+            const float stride_length=2.15f+0.60f*run_blend;
             player_animation_phase_+=player_speed*dt*(6.28318530718f/stride_length);
         }
     }else{
@@ -2702,6 +2732,8 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
     const float player_draw_phase=blend_phase(previous_player_animation_phase_,player_animation_phase_);
     const float player_speed=std::sqrt(player_velocity_.x*player_velocity_.x+
         player_velocity_.z*player_velocity_.z);
+    const float player_run_blend=std::max(0.0f,std::min(1.0f,
+        (player_speed-kRunBlendThreshold)/(kRunSpeed-kRunBlendThreshold)));
     // Soft contact shadows ground the characters and parked vehicle without a shadow-map pass.
     // These translucent flattened ellipsoids are cheap enough for the Adreno 610 target.
     auto contact_shadow=[&](const Vec3&position,float radius_x,float radius_z,float alpha){
@@ -2729,7 +2761,8 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
             player_draw_facing,combat_swing_timer_>0.0f?combat_swing_phase_:player_draw_phase,
             std::min(1.0f,player_speed/kWalkSpeed),true,
             {0.72f,0.52f,0.39f,1},{0.055f,0.045f,0.040f,1},0,1.0f,1.0f,
-            player_clip,false,player_turn_amount_);
+            player_clip,false,player_turn_amount_,true,player_run_blend,
+            player_longitudinal_acceleration_);
     }
     if(combat_hit_flash_timer_>0.0f){
         const float strength=std::min(1.0f,combat_hit_flash_timer_/0.20f);
