@@ -88,6 +88,20 @@ inline VirtualStickOutput map_virtual_stick(float x, float y,
     out.magnitude = raw_magnitude;
     return out;
 }
+
+inline float pinch_zoom_distance(float camera_distance,float previous_separation,
+                                 float current_separation) noexcept {
+    constexpr float minimum_distance=7.0f;
+    constexpr float maximum_distance=26.0f;
+    const float safe_distance=std::isfinite(camera_distance)?camera_distance:14.0f;
+    if(!std::isfinite(previous_separation)||!std::isfinite(current_separation)||
+       previous_separation<8.0f||current_separation<8.0f)
+        return std::max(minimum_distance,std::min(maximum_distance,safe_distance));
+    const float scaled=safe_distance*previous_separation/current_separation;
+    if(!std::isfinite(scaled))return safe_distance;
+    return std::max(minimum_distance,std::min(maximum_distance,scaled));
+}
+
 struct WorldMovement {
     float move_x{0.0f};
     float move_z{0.0f};

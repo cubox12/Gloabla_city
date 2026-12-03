@@ -377,6 +377,42 @@ int32_t input(android_app* app,AInputEvent* e) {
         return 1;
     }
     if(mask==AMOTION_EVENT_ACTION_MOVE){
+        int first_camera_id=-1,second_camera_id=-1;
+        float first_old_x=0.0f,first_old_y=0.0f,second_old_x=0.0f,second_old_y=0.0f;
+        for(const auto& entry:s->touches){
+            if(!entry.second.camera)continue;
+            if(first_camera_id<0){
+                first_camera_id=entry.first;
+                first_old_x=entry.second.x;first_old_y=entry.second.y;
+            }else{
+                second_camera_id=entry.first;
+                second_old_x=entry.second.x;second_old_y=entry.second.y;
+                break;
+            }
+        }
+        const bool camera_pinching=first_camera_id>=0&&second_camera_id>=0;
+        if(camera_pinching&&!s->world.cinematic_active()){
+            float first_new_x=first_old_x,first_new_y=first_old_y;
+            float second_new_x=second_old_x,second_new_y=second_old_y;
+            bool first_found=false,second_found=false;
+            for(std::size_t i=0;i<n;++i){
+                const int id=AMotionEvent_getPointerId(e,i);
+                if(id==first_camera_id){
+                    first_new_x=AMotionEvent_getX(e,i);first_new_y=AMotionEvent_getY(e,i);
+                    first_found=true;
+                }else if(id==second_camera_id){
+                    second_new_x=AMotionEvent_getX(e,i);second_new_y=AMotionEvent_getY(e,i);
+                    second_found=true;
+                }
+            }
+            if(first_found&&second_found){
+                const float old_dx=first_old_x-second_old_x,old_dy=first_old_y-second_old_y;
+                const float new_dx=first_new_x-second_new_x,new_dy=first_new_y-second_new_y;
+                const float old_distance=std::sqrt(old_dx*old_dx+old_dy*old_dy);
+                const float new_distance=std::sqrt(new_dx*new_dx+new_dy*new_dy);
+                s->camera.distance=pinch_zoom_distance(s->camera.distance,old_distance,new_distance);
+            }
+        }
         for(std::size_t i=0;i<n;++i){
             const int id=AMotionEvent_getPointerId(e,i);auto it=s->touches.find(id);
             if(it==s->touches.end())continue;
@@ -384,7 +420,7 @@ int32_t input(android_app* app,AInputEvent* e) {
             const float dx=x-t.x,dy=y-t.y;t.x=x;t.y=y;
             if(t.joystick&&id==s->joystick_pointer){
                 apply_joystick(*s,x,y);
-            }else if(t.camera){
+            }else if(t.camera&&!camera_pinching){
                 s->camera.yaw-=dx*0.0044f;
                 s->camera.pitch=std::max(0.20f,std::min(1.10f,s->camera.pitch-dy*0.0032f));
             }

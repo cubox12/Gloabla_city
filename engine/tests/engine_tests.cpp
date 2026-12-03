@@ -190,6 +190,13 @@ int main(){
     assert(!is_virtual_button_touch(action_button.center_x,action_button.center_y,combat_button));
     const VirtualButtonLayout portrait_action=virtual_action_button_layout(720,1280);
     assert(portrait_action.center_x<720.0f&&portrait_action.center_y<1280.0f);
+    // Pinch outward zooms in, pinch inward zooms out, and bounds stay safe.
+    assert(pinch_zoom_distance(14.0f,100.0f,200.0f)<14.0f);
+    assert(pinch_zoom_distance(14.0f,200.0f,100.0f)>14.0f);
+    assert(pinch_zoom_distance(8.0f,100.0f,1.0f)>=7.0f);
+    assert(std::abs(pinch_zoom_distance(14.0f,100.0f,100.0f)-14.0f)<1.0e-6f);
+    assert(pinch_zoom_distance(25.0f,100.0f,1000.0f)==7.0f);
+    assert(pinch_zoom_distance(25.0f,1000.0f,100.0f)==26.0f);
     const VirtualButtonLayout jump_button=virtual_jump_button_layout(720,1280);
     const VirtualButtonLayout portrait_combat=virtual_combat_button_layout(720,1280);
     assert(jump_button.center_x>0.0f&&jump_button.center_x<720.0f);
