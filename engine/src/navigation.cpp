@@ -147,7 +147,7 @@ bool CityNavigation::find_path(const Vec3& start,const Vec3& goal,
         if(cursor==start_index)break;
     }
     if(reverse.empty()||reverse.back()!=start_index)return false;
-    output.reserve(std::min(reverse.size()+2U,32U));
+    output.reserve(std::min<std::size_t>(reverse.size()+2U,32U));
     output.push_back(start);
     if(reverse.size()>2U){
         auto path_it=reverse.rbegin();
