@@ -2714,7 +2714,7 @@ void CityWorld::append_dynamic_draw_boxes(std::vector<Box>&out)const{
     if(!player_vehicle_occupied_){
         append_humanoid(out,player_draw_position,{0.12f,0.35f,0.62f,1},{0.12f,0.15f,0.19f,1},
             player_draw_facing,combat_swing_timer_>0.0f?combat_swing_phase_:player_draw_phase,
-            std::min(1.0f,player_speed/(player_running_?kRunSpeed:kWalkSpeed)),true,
+            std::min(1.0f,player_speed/kWalkSpeed),true,
             {0.72f,0.52f,0.39f,1},{0.055f,0.045f,0.040f,1},0,1.0f,1.0f,
             player_clip,false,player_turn_amount_);
     }

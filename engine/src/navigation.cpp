@@ -42,7 +42,15 @@ bool CityNavigation::find_path(const Vec3& start,const Vec3& goal,
     const std::vector<NavigationPortal>& portals,std::vector<Vec3>& output,
     float cell_size,std::size_t max_nodes) {
     output.clear();
-    if(!(cell_size>=0.5f&&cell_size<=8.0f)||max_nodes<16U)return false;
+    if(!std::isfinite(cell_size)||!(cell_size>=0.5f&&cell_size<=8.0f)||max_nodes<16U||
+       !std::isfinite(start.x)||!std::isfinite(start.y)||!std::isfinite(start.z)||
+       !std::isfinite(goal.x)||!std::isfinite(goal.y)||!std::isfinite(goal.z)||
+       obstacles.size()>static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max()))return false;
+    for(const NavigationObstacle&obstacle:obstacles){
+        if(!std::isfinite(obstacle.min_x)||!std::isfinite(obstacle.max_x)||
+           !std::isfinite(obstacle.min_z)||!std::isfinite(obstacle.max_z)||
+           obstacle.min_x>obstacle.max_x||obstacle.min_z>obstacle.max_z)return false;
+    }
     if(std::abs(start.x-goal.x)+std::abs(start.z-goal.z)<cell_size*0.35f){
         output={start,goal};return true;
     }
@@ -51,28 +59,41 @@ bool CityNavigation::find_path(const Vec3& start,const Vec3& goal,
     const float min_z=std::floor((std::min(start.z,goal.z)-padding)/cell_size)*cell_size;
     const float max_x=std::ceil((std::max(start.x,goal.x)+padding)/cell_size)*cell_size;
     const float max_z=std::ceil((std::max(start.z,goal.z)+padding)/cell_size)*cell_size;
-    const int width=static_cast<int>(std::ceil((max_x-min_x)/cell_size))+1;
-    const int height=static_cast<int>(std::ceil((max_z-min_z)/cell_size))+1;
-    if(width<=1||height<=1||static_cast<std::size_t>(width)>
-       max_nodes/static_cast<std::size_t>(height))return false;
+    const float width_cells=std::ceil((max_x-min_x)/cell_size)+1.0f;
+    const float height_cells=std::ceil((max_z-min_z)/cell_size)+1.0f;
+    const double max_int=static_cast<double>(std::numeric_limits<int>::max());
+    if(!std::isfinite(width_cells)||!std::isfinite(height_cells)||
+       static_cast<double>(width_cells)>=max_int||static_cast<double>(height_cells)>=max_int||
+       static_cast<double>(width_cells)*static_cast<double>(height_cells)>static_cast<double>(max_nodes)||
+       static_cast<double>(width_cells)*static_cast<double>(height_cells)>max_int)return false;
+    const int width=static_cast<int>(width_cells);
+    const int height=static_cast<int>(height_cells);
+    if(width<=1||height<=1)return false;
     const std::size_t count=static_cast<std::size_t>(width)*static_cast<std::size_t>(height);
     auto index_of=[&](int x,int z){return z*width+x;};
     auto world_x=[&](int x){return min_x+(static_cast<float>(x)+0.5f)*cell_size;};
     auto world_z=[&](int z){return min_z+(static_cast<float>(z)+0.5f)*cell_size;};
-    auto cell_x=[&](float x){return std::max(0,std::min(width-1,
-        static_cast<int>(std::floor((x-min_x)/cell_size))));};
-    auto cell_z=[&](float z){return std::max(0,std::min(height-1,
-        static_cast<int>(std::floor((z-min_z)/cell_size))));};
+    auto cell_x=[&](float x){
+        if(x<=min_x)return 0;
+        if(x>=max_x)return width-1;
+        return std::max(0,std::min(width-1,static_cast<int>(std::floor((x-min_x)/cell_size))));
+    };
+    auto cell_z=[&](float z){
+        if(z<=min_z)return 0;
+        if(z>=max_z)return height-1;
+        return std::max(0,std::min(height-1,static_cast<int>(std::floor((z-min_z)/cell_size))));
+    };
     const int sx=cell_x(start.x),sz=cell_z(start.z),gx=cell_x(goal.x),gz=cell_z(goal.z);
     const int start_index=index_of(sx,sz),goal_index=index_of(gx,gz);
 
-    // Rasterize obstacle membership once. The old hot loop scanned every
-    // building for every expanded A* edge; a local cell index makes edge tests
-    // proportional only to obstacles touching the two cells.
+    // Compact CSR-style cell -> obstacle index. A vector per grid cell used to
+    // allocate tens of thousands of tiny vector objects on every NPC route query.
+    // Flat offsets keep the same local obstacle lookup with much lower allocator
+    // traffic and a smaller memory footprint.
     std::vector<std::uint8_t> blocked_cells(count,0U);
-    std::vector<std::vector<std::int32_t>> cell_obstacles(count);
-    for(std::size_t obstacle_index=0;obstacle_index<obstacles.size();++obstacle_index){
-        const NavigationObstacle& obstacle=obstacles[obstacle_index];
+    std::vector<std::size_t> cell_obstacle_offsets(count+1U,0U);
+    auto visit_obstacle_cells=[&](std::size_t obstacle_index,auto&&visitor){
+        const NavigationObstacle&obstacle=obstacles[obstacle_index];
         const int x0=std::max(0,cell_x(obstacle.min_x)-1);
         const int x1=std::min(width-1,cell_x(obstacle.max_x)+1);
         const int z0=std::max(0,cell_z(obstacle.min_z)-1);
@@ -83,24 +104,41 @@ bool CityNavigation::find_path(const Vec3& start,const Vec3& goal,
                 const float px=world_x(x),pz=world_z(z);
                 if(!contains(obstacle,px,pz))continue;
                 const std::size_t cell=static_cast<std::size_t>(index_of(x,z));
-                cell_obstacles[cell].push_back(stored_index);
+                visitor(cell,stored_index);
                 if(obstacle.portal_index<0)blocked_cells[cell]=1U;
             }
         }
+    };
+    for(std::size_t obstacle_index=0;obstacle_index<obstacles.size();++obstacle_index){
+        visit_obstacle_cells(obstacle_index,[&](std::size_t cell,std::int32_t){
+            ++cell_obstacle_offsets[cell+1U];
+        });
+    }
+    for(std::size_t cell=0;cell<count;++cell){
+        if(cell_obstacle_offsets[cell+1U]>
+           std::numeric_limits<std::size_t>::max()-cell_obstacle_offsets[cell])return false;
+        cell_obstacle_offsets[cell+1U]+=cell_obstacle_offsets[cell];
+    }
+    std::vector<std::int32_t> cell_obstacle_ids(cell_obstacle_offsets.back());
+    std::vector<std::size_t> write_positions(cell_obstacle_offsets.begin(),
+        cell_obstacle_offsets.end()-1);
+    for(std::size_t obstacle_index=0;obstacle_index<obstacles.size();++obstacle_index){
+        visit_obstacle_cells(obstacle_index,[&](std::size_t cell,std::int32_t stored_index){
+            cell_obstacle_ids[write_positions[cell]++]=stored_index;
+        });
     }
     auto blocked=[&](int x,int z){
         return blocked_cells[static_cast<std::size_t>(index_of(x,z))]!=0U;
     };
+    if(blocked(sx,sz)||blocked(gx,gz))return false;
     auto transition_allowed=[&](std::size_t from,std::size_t to,
                                 float ax,float az,float bx,float bz){
-        for(const std::int32_t obstacle_index:cell_obstacles[from]){
-            const auto index=static_cast<std::size_t>(obstacle_index);
-            if(!can_cross(obstacles[index],portals,ax,az,bx,bz))return false;
-        }
-        for(const std::int32_t obstacle_index:cell_obstacles[to]){
-            const auto index=static_cast<std::size_t>(obstacle_index);
-            if(!can_cross(obstacles[index],portals,ax,az,bx,bz))return false;
-        }
+        for(std::size_t i=cell_obstacle_offsets[from];i<cell_obstacle_offsets[from+1U];++i)
+            if(!can_cross(obstacles[static_cast<std::size_t>(cell_obstacle_ids[i])],
+                          portals,ax,az,bx,bz))return false;
+        for(std::size_t i=cell_obstacle_offsets[to];i<cell_obstacle_offsets[to+1U];++i)
+            if(!can_cross(obstacles[static_cast<std::size_t>(cell_obstacle_ids[i])],
+                          portals,ax,az,bx,bz))return false;
         return true;
     };
     const float infinity=std::numeric_limits<float>::infinity();

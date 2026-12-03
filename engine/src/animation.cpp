@@ -34,7 +34,9 @@ FootCycleSample evaluate_foot_cycle(float phase,float stride,float stance_fracti
 }
 HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensity) noexcept {
     constexpr float pi=3.14159265358979323846f;
-    const float amount=std::max(0.0f,std::min(1.0f,intensity));
+    if(!std::isfinite(phase))phase=0.0f;
+    const float amount=std::isfinite(intensity)?
+        std::max(0.0f,std::min(1.0f,intensity)):0.0f;
     const float cycle=std::sin(phase);
     const float counter_cycle=std::cos(phase);
     HumanoidPose pose{};
@@ -73,7 +75,7 @@ HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensi
             pose.torso_pitch=running?0.025f*amount:0.0f;
             pose.torso_twist=-cycle*(running?0.040f:0.022f)*amount;
             pose.head_pitch=running?0.025f*amount:0.008f*amount;
-            pose.head_yaw=0.030f*std::sin(phase*0.38f);
+            pose.head_yaw=0.030f*std::sin(phase*0.38f)*amount;
             break;
         }
         case AnimationClip::Jump:
@@ -173,7 +175,8 @@ HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensi
     return pose;
 }
 HumanoidPose blend_humanoid_pose(const HumanoidPose&from,const HumanoidPose&to,float blend) noexcept {
-    const float t=std::max(0.0f,std::min(1.0f,blend)),inv=1.0f-t;
+    const float t=std::isfinite(blend)?std::max(0.0f,std::min(1.0f,blend)):0.0f;
+    const float inv=1.0f-t;
     HumanoidPose pose{};
 #define GE_BLEND_POSE_FIELD(field) pose.field=from.field*inv+to.field*t
     GE_BLEND_POSE_FIELD(body_bob);GE_BLEND_POSE_FIELD(body_roll);GE_BLEND_POSE_FIELD(pelvis_sway);

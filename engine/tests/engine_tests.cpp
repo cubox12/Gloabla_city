@@ -124,6 +124,19 @@ int main(){
     assert(!CityNavigation::find_path({5.0f,0.0f,5.0f},{5.0f,0.0f,-5.0f},
         closed_room,{},blocked_door_path));
 
+    // Malformed route inputs are rejected before float-to-integer grid conversion.
+    std::vector<Vec3> invalid_route{{9.0f,0.0f,9.0f}};
+    const float invalid_coordinate=std::numeric_limits<float>::quiet_NaN();
+    assert(!CityNavigation::find_path({invalid_coordinate,0.0f,0.0f},{5.0f,0.0f,5.0f},
+        {},{},invalid_route));
+    assert(invalid_route.empty());
+    const std::vector<NavigationObstacle> invalid_obstacle{{
+        4.0f,2.0f,0.0f,3.0f,-1}};
+    assert(!CityNavigation::find_path({0.0f,0.0f,0.0f},{20.0f,0.0f,20.0f},
+        invalid_obstacle,{},invalid_route));
+    assert(!CityNavigation::find_path({0.0f,0.0f,0.0f},{1.0e30f,0.0f,1.0e30f},
+        {},{},invalid_route));
+
     // Irrelevant distant buildings must not affect a local doorway route.
     std::vector<NavigationObstacle> many_distant_obstacles;
     many_distant_obstacles.reserve(2048U);
@@ -140,6 +153,24 @@ int main(){
         assert(std::abs(indexed_door_path[i].x-door_path[i].x)<1.0e-5f);
         assert(std::abs(indexed_door_path[i].z-door_path[i].z)<1.0e-5f);
     }
+
+    // Non-finite animation inputs degrade to a neutral, finite pose.
+    const float invalid_phase=std::numeric_limits<float>::quiet_NaN();
+    const HumanoidPose invalid_phase_pose=evaluate_humanoid_pose(
+        AnimationClip::Run,invalid_phase,1.0f);
+    const HumanoidPose invalid_intensity_pose=evaluate_humanoid_pose(
+        AnimationClip::Walk,1.2f,invalid_phase);
+    const HumanoidPose zero_intensity_pose=evaluate_humanoid_pose(
+        AnimationClip::Walk,1.2f,0.0f);
+    const HumanoidPose invalid_blend_pose=blend_humanoid_pose(
+        invalid_phase_pose,invalid_intensity_pose,invalid_phase);
+    assert(std::isfinite(invalid_phase_pose.left_hip_swing));
+    assert(std::isfinite(invalid_phase_pose.left_foot_lift));
+    assert(std::isfinite(invalid_intensity_pose.body_bob));
+    assert(std::abs(invalid_intensity_pose.head_yaw)<1.0e-6f);
+    assert(std::abs(zero_intensity_pose.head_yaw)<1.0e-6f);
+    assert(std::abs(invalid_blend_pose.left_hip_swing-
+        invalid_phase_pose.left_hip_swing)<1.0e-6f);
 
     const HumanoidPose idle_a=evaluate_humanoid_pose(AnimationClip::Idle,0.0f,1.0f);
     const HumanoidPose idle_b=evaluate_humanoid_pose(AnimationClip::Idle,2.4f,1.0f);
