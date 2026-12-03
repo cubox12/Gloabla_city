@@ -351,13 +351,19 @@ void append_humanoid(std::vector<Box>& out,const Vec3& p,Color shirt,Color pants
     }
     // Separate thighs and shins animate around the hip and knee, not as rigid blocks.
     const Vec3 left_hip=p+right*(-0.12f-pose.pelvis_sway*0.12f)+f*(swing*0.18f)+Vec3{0,0.94f+bob,0};
-    const Vec3 left_knee=p+right*(-0.13f)+f*swing+Vec3{0,0.52f+left_lift*0.30f+pose.left_knee_bend*0.18f,0};
+    const Vec3 left_knee=p+right*(-0.13f)+
+        f*(swing+pose.left_knee_bend*0.105f)+
+        Vec3{0,0.52f+left_lift*0.30f+pose.left_knee_bend*0.18f,0};
     const Vec3 left_ankle=p+right*(-0.13f)+
-        f*(pose.left_foot_slide+swing*0.18f)+Vec3{0,0.17f+left_lift,0};
+        f*(pose.left_foot_slide+swing*0.18f+pose.left_knee_bend*0.035f)+
+        Vec3{0,0.17f+left_lift,0};
     const Vec3 right_hip=p+right*(0.12f-pose.pelvis_sway*0.12f)+f*(opposite*0.18f)+Vec3{0,0.94f+bob,0};
-    const Vec3 right_knee=p+right*0.13f+f*opposite+Vec3{0,0.52f+right_lift*0.30f+pose.right_knee_bend*0.18f,0};
+    const Vec3 right_knee=p+right*0.13f+
+        f*(opposite+pose.right_knee_bend*0.105f)+
+        Vec3{0,0.52f+right_lift*0.30f+pose.right_knee_bend*0.18f,0};
     const Vec3 right_ankle=p+right*0.13f+
-        f*(pose.right_foot_slide+opposite*0.18f)+Vec3{0,0.17f+right_lift,0};
+        f*(pose.right_foot_slide+opposite*0.18f+pose.right_knee_bend*0.035f)+
+        Vec3{0,0.17f+right_lift,0};
     segment(left_hip,left_knee,0.125f,pants);
     segment(left_knee,left_ankle,0.088f,pants);
     segment(right_hip,right_knee,0.125f,pants);

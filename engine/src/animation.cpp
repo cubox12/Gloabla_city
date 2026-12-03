@@ -90,6 +90,7 @@ HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensi
             pose.left_arm_swing=pose.right_arm_swing=-0.24f-0.10f*tuck;
             pose.left_arm_bend=pose.right_arm_bend=0.18f+0.14f*tuck;
             pose.left_elbow_bend=pose.right_elbow_bend=0.43f+0.16f*tuck;
+            pose.left_foot_pitch=pose.right_foot_pitch=-0.14f-0.05f*tuck;
             pose.body_bob=0.028f*std::sin(pi*progress);
             pose.body_roll=0.018f*std::sin(pi*progress*2.0f);
             pose.torso_lean=-0.052f+0.022f*progress;
@@ -108,6 +109,7 @@ HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensi
             pose.body_bob=-0.055f*compression;
             pose.body_roll=0.025f*std::sin(phase*2.0f)*compression;
             pose.head_pitch=0.055f*compression;
+            pose.left_foot_pitch=pose.right_foot_pitch=0.035f*compression;
             break;
         }
         case AnimationClip::Sit:

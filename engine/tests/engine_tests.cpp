@@ -227,6 +227,8 @@ int main(){
     assert(jump_apex.left_knee_bend>jump_takeoff.left_knee_bend);
     assert(jump_descent.left_knee_bend<jump_apex.left_knee_bend);
     assert(jump_apex.left_elbow_bend>jump_takeoff.left_elbow_bend);
+    assert(jump_apex.left_foot_pitch<jump_takeoff.left_foot_pitch);
+    assert(land_pose.left_foot_pitch>0.0f);
     assert(land_pose.left_knee_bend>walk_pose.left_knee_bend);
     assert(blended_stride.left_hip_swing>walk_pose.left_hip_swing&&
            blended_stride.left_hip_swing<run_pose.left_hip_swing);
