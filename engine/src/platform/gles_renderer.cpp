@@ -1007,7 +1007,7 @@ void GlesRenderer::draw_hud(const CityWorld&world,const CameraState&camera){
                 !camera.first_person?Color{0.05f,0.38f,0.42f,1.0f}:Color{0.10f,0.15f,0.18f,1.0f});
             draw_text("PRIMERA PERSONA",panel_x+32.0f,first.center_y-3.5f*scale,white);
             draw_text("TERCERA PERSONA",panel_x+32.0f,third.center_y-3.5f*scale,white);
-            draw_text("TOCA UNA OPCION PARA GUARDAR",panel_x+22.0f,panel_y+panel_h-22.0f,muted);
+            draw_text("GUARDADO AUTOMATICO · SIN ZOOM",panel_x+22.0f,panel_y+panel_h-22.0f,muted);
         }
         char performance_line[48]{};
         std::snprintf(performance_line,sizeof(performance_line),"FPS %02d Q %d RES %03d",
@@ -1226,6 +1226,29 @@ void GlesRenderer::render(const CityWorld&world,const CameraState&camera){
         eye={target.x+std::sin(camera.yaw)*horizontal,
             target.y+std::sin(camera.pitch)*camera.distance,
             target.z+std::cos(camera.yaw)*horizontal};
+    }
+    if(!camera.first_person||world.player_in_vehicle()){
+        const Vec3 arm=eye-target;
+        const float desired=std::sqrt(arm.x*arm.x+arm.y*arm.y+arm.z*arm.z);
+        if(desired>1.0e-4f){
+            const Vec3 direction{arm.x/desired,arm.y/desired,arm.z/desired};
+            float safe_distance=desired;
+            const auto&camera_chunks=world.active_chunks();
+            for(const WorldChunk&chunk:camera_chunks){
+                const float dx=chunk.center_x-target.x,dz=chunk.center_z-target.z;
+                const float reach=desired+chunk.bounds_radius;
+                if(dx*dx+dz*dz>reach*reach)continue;
+                for(const Box&box:chunk.collision_boxes){
+                    const CameraObstacleAabb obstacle{
+                        box.center.x-box.half_extent.x,box.center.x+box.half_extent.x,
+                        box.center.y-box.half_extent.y,box.center.y+box.half_extent.y,
+                        box.center.z-box.half_extent.z,box.center.z+box.half_extent.z};
+                    safe_distance=clip_camera_arm(target.x,target.y,target.z,
+                        direction.x,direction.y,direction.z,safe_distance,obstacle);
+                }
+            }
+            eye=target+direction*safe_distance;
+        }
     }
     const Mat4 view=look_at(eye,target);
     const Mat4 vp=multiply(perspective(.92f,static_cast<float>(width_)/static_cast<float>(height_),.1f,360.0f),view);

@@ -9,6 +9,7 @@
 namespace global_engine::platform {
 struct CameraState {
     float yaw{-1.45f}; float pitch{0.46f}; float distance{14.0f};
+    float target_yaw{-1.45f}; float target_pitch{0.46f};
     bool first_person{false};
     bool settings_open{false};
     float joystick_x{0.0f},joystick_y{0.0f},move_x{0.0f},move_y{0.0f};

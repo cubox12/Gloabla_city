@@ -198,6 +198,7 @@ struct State {
     float step_elapsed{0.0f},ambience_elapsed{0.0f},last_thunder{0.0f},police_audio_elapsed{0.0f};
     std::uint32_t last_voice_event{0};
     int joystick_pointer{-1};
+    int camera_pointer{-1};
     std::unordered_map<int,Touch> touches;
     std::chrono::steady_clock::time_point last;
 };
@@ -327,7 +328,7 @@ void command(android_app* app,int32_t cmd) {
         s->width=ANativeWindow_getWidth(app->window);s->height=ANativeWindow_getHeight(app->window);
         s->renderer.resize(s->width,s->height);
     } else if(cmd==APP_CMD_LOST_FOCUS||cmd==APP_CMD_PAUSE){
-        s->touches.clear();reset_joystick(*s);s->input={};s->keyboard.reset();
+        s->touches.clear();s->camera_pointer=-1;reset_joystick(*s);s->input={};s->keyboard.reset();
         s->last=std::chrono::steady_clock::now();
     } else if(cmd==APP_CMD_RESUME){
         s->last=std::chrono::steady_clock::now();
@@ -395,11 +396,13 @@ int32_t input(android_app* app,AInputEvent* e) {
         const bool combat=!joystick&&is_virtual_button_touch(x,y,combat_button);
         const bool action=!joystick&&!combat&&is_virtual_button_touch(x,y,action_button);
         const bool jump=!joystick&&!combat&&!action&&is_virtual_button_touch(x,y,jump_button,0.90f);
-        const bool camera=!joystick&&!action&&!combat&&!jump&&x>=static_cast<float>(s->width)*0.44f;
+        const bool camera=!joystick&&!action&&!combat&&!jump&&s->camera_pointer<0&&
+            x>=static_cast<float>(s->width)*0.44f;
         s->touches[id]={x,y,joystick,action,combat,jump,camera};
         if(action)(void)s->world.interact();
         if(combat&&s->world.attack())s->audio.play(8);
         if(jump)(void)s->world.jump();
+        if(camera)s->camera_pointer=id;
         if(joystick){
             s->joystick_pointer=id;
             apply_joystick(*s,x,y);
@@ -414,15 +417,16 @@ int32_t input(android_app* app,AInputEvent* e) {
             const float dx=x-t.x,dy=y-t.y;t.x=x;t.y=y;
             if(t.joystick&&id==s->joystick_pointer)apply_joystick(*s,x,y);
             else if(t.camera&&!s->camera.settings_open){
-                s->camera.yaw-=dx*0.0044f;
-                s->camera.pitch=std::max(0.20f,std::min(1.10f,s->camera.pitch-dy*0.0032f));
+                s->camera.target_yaw-=dx*0.0044f;
+                s->camera.target_pitch=std::max(0.20f,
+                    std::min(1.10f,s->camera.target_pitch-dy*0.0032f));
             }
         }return 1;
     }
     if(mask==AMOTION_EVENT_ACTION_UP||mask==AMOTION_EVENT_ACTION_POINTER_UP||
        mask==AMOTION_EVENT_ACTION_CANCEL){
         if(mask==AMOTION_EVENT_ACTION_CANCEL){
-            s->touches.clear();reset_joystick(*s);s->input={};s->keyboard.reset();
+            s->touches.clear();s->camera_pointer=-1;reset_joystick(*s);s->input={};s->keyboard.reset();
         }else{
             const std::size_t i=static_cast<std::size_t>((action&AMOTION_EVENT_ACTION_POINTER_INDEX_MASK)>>
                 AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT);
@@ -430,6 +434,8 @@ int32_t input(android_app* app,AInputEvent* e) {
                 const int id=AMotionEvent_getPointerId(e,i);auto it=s->touches.find(id);
                 if(it!=s->touches.end()&&it->second.joystick&&id==s->joystick_pointer)
                     reset_joystick(*s);
+                if(it!=s->touches.end()&&it->second.camera&&id==s->camera_pointer)
+                    s->camera_pointer=-1;
                 s->touches.erase(id);
             }
         }return 1;
@@ -453,6 +459,9 @@ extern "C" void android_main(android_app* app) {
             const auto frame_begin=std::chrono::steady_clock::now();
             const auto now=frame_begin;
             const float dt=std::max(0.0f,std::min(0.05f,std::chrono::duration<float>(now-s.last).count()));s.last=now;
+            const float camera_blend=1.0f-std::exp(-dt*12.0f);
+            s.camera.yaw=smooth_camera_angle(s.camera.yaw,s.camera.target_yaw,dt);
+            s.camera.pitch+=(s.camera.target_pitch-s.camera.pitch)*camera_blend;
             const MissionStage previous_stage=s.world.mission_stage();
             const KeyboardMovement keyboard_movement=s.keyboard.movement();
             const bool touch_joystick_active=s.joystick_pointer>=0;
@@ -478,22 +487,23 @@ extern "C" void android_main(android_app* app) {
                 s.cinematic_camera_active=true;
                 if(t<3.0f){
                     const float p=t/3.0f;
-                    s.camera.yaw=-2.20f+0.28f*p;
-                    s.camera.pitch=0.34f+0.05f*p;
+                    s.camera.yaw=-2.20f+0.28f*p;s.camera.target_yaw=s.camera.yaw;
+                    s.camera.pitch=0.34f+0.05f*p;s.camera.target_pitch=s.camera.pitch;
                     s.camera.distance=23.0f-1.5f*p;
                 }else if(t<6.0f){
                     const float p=(t-3.0f)/3.0f;
-                    s.camera.yaw=-1.92f+1.14f*p;
-                    s.camera.pitch=0.39f+0.08f*p;
+                    s.camera.yaw=-1.92f+1.14f*p;s.camera.target_yaw=s.camera.yaw;
+                    s.camera.pitch=0.39f+0.08f*p;s.camera.target_pitch=s.camera.pitch;
                     s.camera.distance=21.5f-2.8f*p;
                 }else{
                     const float p=std::min(1.0f,(t-6.0f)/3.0f);
-                    s.camera.yaw=-0.78f-0.67f*p;
-                    s.camera.pitch=0.47f+0.09f*p;
+                    s.camera.yaw=-0.78f-0.67f*p;s.camera.target_yaw=s.camera.yaw;
+                    s.camera.pitch=0.47f+0.09f*p;s.camera.target_pitch=s.camera.pitch;
                     s.camera.distance=18.7f-4.7f*p;
                 }
             }else if(s.cinematic_camera_active){
-                s.camera.yaw=-1.45f;s.camera.pitch=0.46f;s.camera.distance=14.0f;
+                s.camera.yaw=-1.45f;s.camera.target_yaw=s.camera.yaw;
+                s.camera.pitch=0.46f;s.camera.target_pitch=s.camera.pitch;s.camera.distance=14.0f;
                 s.cinematic_camera_active=false;
             }
             const EnvironmentState& climate=s.world.environment();

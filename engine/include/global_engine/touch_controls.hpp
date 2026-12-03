@@ -113,6 +113,47 @@ inline VirtualButtonLayout virtual_third_person_button_layout(int width,int heig
     return first;
 }
 
+inline float smooth_camera_angle(float current,float target,float delta_seconds,
+                                  float response=12.0f) noexcept {
+    constexpr float two_pi=6.28318530718f;
+    const float delta=std::remainder(target-current,two_pi);
+    const float alpha=1.0f-std::exp(-std::max(0.0f,delta_seconds)*
+        std::max(0.0f,response));
+    return current+delta*alpha;
+}
+
+struct CameraObstacleAabb {
+    float min_x{0.0f},max_x{0.0f};
+    float min_y{0.0f},max_y{0.0f};
+    float min_z{0.0f},max_z{0.0f};
+};
+
+inline float clip_camera_arm(float origin_x,float origin_y,float origin_z,
+                             float direction_x,float direction_y,float direction_z,
+                             float current_distance,const CameraObstacleAabb&obstacle,
+                             float clearance=0.42f,float minimum_distance=0.72f) noexcept {
+    if(current_distance<=minimum_distance)return current_distance;
+    const float length=std::sqrt(direction_x*direction_x+
+        direction_y*direction_y+direction_z*direction_z);
+    if(length<=1.0e-5f)return current_distance;
+    direction_x/=length;direction_y/=length;direction_z/=length;
+    float entry=0.0f,exit=current_distance;
+    auto slab=[&](float origin,float direction,float low,float high) noexcept {
+        if(std::abs(direction)<1.0e-6f)return origin>=low&&origin<=high;
+        float a=(low-origin)/direction,b=(high-origin)/direction;
+        if(a>b)std::swap(a,b);
+        entry=std::max(entry,a);
+        exit=std::min(exit,b);
+        return entry<=exit;
+    };
+    if(!slab(origin_x,direction_x,obstacle.min_x,obstacle.max_x)||
+       !slab(origin_y,direction_y,obstacle.min_y,obstacle.max_y)||
+       !slab(origin_z,direction_z,obstacle.min_z,obstacle.max_z)||
+       exit<0.0f||entry>current_distance)return current_distance;
+    return std::min(current_distance,
+        std::max(minimum_distance,std::max(0.0f,entry)-clearance));
+}
+
 struct WorldMovement {
     float move_x{0.0f};
     float move_z{0.0f};

@@ -173,6 +173,16 @@ int main(){
     assert(std::abs(rightward.move_z+std::sin(camera_yaw))<1.0e-5f);
     assert(std::abs(leftward.move_x+rightward.move_x)<1.0e-5f);
     assert(std::abs(leftward.move_z+rightward.move_z)<1.0e-5f);
+    const float smoothed_wrap=smooth_camera_angle(3.10f,-3.10f,0.10f);
+    assert(smoothed_wrap>3.10f&&smoothed_wrap<3.19f);
+    assert(std::abs(smooth_camera_angle(0.0f,1.0f,0.0f)-0.0f)<1.0e-6f);
+    const CameraObstacleAabb camera_wall{-2.0f,2.0f,-1.0f,4.0f,4.0f,5.0f};
+    const float camera_clear=clip_camera_arm(0.0f,1.0f,0.0f,0.0f,0.0f,1.0f,
+        14.0f,camera_wall);
+    assert(camera_clear>3.4f&&camera_clear<3.7f);
+    const CameraObstacleAabb camera_off_axis{3.0f,4.0f,-1.0f,4.0f,4.0f,5.0f};
+    assert(std::abs(clip_camera_arm(0.0f,1.0f,0.0f,0.0f,0.0f,1.0f,
+        14.0f,camera_off_axis)-14.0f)<1.0e-5f);
     const WorldMovement default_forward=camera_relative_movement(0.0f,-1.0f,0.0f);
     const WorldMovement default_right=camera_relative_movement(1.0f,0.0f,0.0f);
     assert(std::abs(default_forward.move_x)<1.0e-6f&&default_forward.move_z< -0.99f);
