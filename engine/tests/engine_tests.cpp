@@ -199,6 +199,10 @@ int main(){
     const VirtualButtonLayout third_person=virtual_third_person_button_layout(720,1280);
     assert(third_person.center_y>first_person.center_y);
     assert(!is_virtual_button_touch(first_person.center_x,first_person.center_y,third_person));
+    assert(is_virtual_rect_touch(350.0f,first_person.center_y,first_person.center_x,
+        first_person.center_y,300.0f,first_person.radius*0.48f));
+    assert(!is_virtual_rect_touch(350.0f,third_person.center_y,first_person.center_x,
+        first_person.center_y,300.0f,first_person.radius*0.48f));
     assert(is_virtual_button_touch(settings_portrait.center_x,settings_portrait.center_y,settings_portrait));
     const VirtualButtonLayout jump_button=virtual_jump_button_layout(720,1280);
     const VirtualButtonLayout portrait_combat=virtual_combat_button_layout(720,1280);
