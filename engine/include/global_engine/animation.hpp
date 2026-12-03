@@ -10,6 +10,7 @@ struct HumanoidPose {
     float head_pitch{0.0f};
     float left_hip_swing{0.0f}, right_hip_swing{0.0f};
     float left_foot_lift{0.0f}, right_foot_lift{0.0f};
+    float left_foot_slide{0.0f}, right_foot_slide{0.0f};
     float left_arm_swing{0.0f}, right_arm_swing{0.0f};
     float left_arm_bend{0.0f}, right_arm_bend{0.0f};
     float left_knee_bend{0.0f}, right_knee_bend{0.0f};

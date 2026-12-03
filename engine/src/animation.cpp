@@ -3,6 +3,26 @@
 #include <cmath>
 
 namespace global_engine {
+namespace {
+struct FootCycleSample { float slide{0.0f}, lift{0.0f}; };
+FootCycleSample evaluate_foot_cycle(float phase,float stride,float stance_fraction,
+                                    float lift_height,float amount) noexcept {
+    constexpr float tau=6.2831853071795864769f;
+    constexpr float pi=3.14159265358979323846f;
+    float cycle=std::fmod(phase,tau);
+    if(cycle<0.0f)cycle+=tau;
+    const float normalized=cycle/tau;
+    const float range=stride*stance_fraction*amount;
+    if(normalized<stance_fraction){
+        const float stance=normalized/stance_fraction;
+        return {(0.5f-stance)*range,0.0f};
+    }
+    const float swing=(normalized-stance_fraction)/(1.0f-stance_fraction);
+    const float eased=swing*swing*(3.0f-2.0f*swing);
+    const float lift_sine=std::sin(pi*swing);
+    return {(-0.5f+eased)*range,lift_sine*lift_sine*lift_height*amount};
+}
+}
 HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensity) noexcept {
     constexpr float pi=3.14159265358979323846f;
     const float amount=std::max(0.0f,std::min(1.0f,intensity));
@@ -18,8 +38,16 @@ HumanoidPose evaluate_humanoid_pose(AnimationClip clip,float phase,float intensi
             const float arm_stride=running?0.30f:0.17f;
             pose.left_hip_swing=cycle*stride*amount;
             pose.right_hip_swing=-pose.left_hip_swing;
-            pose.left_foot_lift=std::max(0.0f,cycle)*lift*amount;
-            pose.right_foot_lift=std::max(0.0f,-cycle)*lift*amount;
+            const float stance_fraction=running?0.54f:0.62f;
+            const float foot_stride=running?2.75f:2.15f;
+            const FootCycleSample left_foot=evaluate_foot_cycle(
+                phase,foot_stride,stance_fraction,lift,amount);
+            const FootCycleSample right_foot=evaluate_foot_cycle(
+                phase+pi,foot_stride,stance_fraction,lift,amount);
+            pose.left_foot_slide=left_foot.slide;
+            pose.right_foot_slide=right_foot.slide;
+            pose.left_foot_lift=left_foot.lift;
+            pose.right_foot_lift=right_foot.lift;
             pose.left_knee_bend=0.035f*amount+pose.left_foot_lift*1.45f;
             pose.right_knee_bend=0.035f*amount+pose.right_foot_lift*1.45f;
             pose.left_arm_swing=-cycle*arm_stride*amount;
@@ -143,6 +171,7 @@ HumanoidPose blend_humanoid_pose(const HumanoidPose&from,const HumanoidPose&to,f
     GE_BLEND_POSE_FIELD(torso_pitch);GE_BLEND_POSE_FIELD(torso_twist);GE_BLEND_POSE_FIELD(head_pitch);
     GE_BLEND_POSE_FIELD(left_hip_swing);GE_BLEND_POSE_FIELD(right_hip_swing);
     GE_BLEND_POSE_FIELD(left_foot_lift);GE_BLEND_POSE_FIELD(right_foot_lift);
+    GE_BLEND_POSE_FIELD(left_foot_slide);GE_BLEND_POSE_FIELD(right_foot_slide);
     GE_BLEND_POSE_FIELD(left_arm_swing);GE_BLEND_POSE_FIELD(right_arm_swing);
     GE_BLEND_POSE_FIELD(left_arm_bend);GE_BLEND_POSE_FIELD(right_arm_bend);
     GE_BLEND_POSE_FIELD(left_knee_bend);GE_BLEND_POSE_FIELD(right_knee_bend);

@@ -146,6 +146,11 @@ int main(){
     assert(std::abs(idle_a.head_yaw-idle_b.head_yaw)>0.02f);
     const HumanoidPose walk_pose=evaluate_humanoid_pose(AnimationClip::Walk,1.5707963f,1.0f);
     const HumanoidPose run_pose=evaluate_humanoid_pose(AnimationClip::Run,1.5707963f,1.0f);
+    const HumanoidPose walk_swing=evaluate_humanoid_pose(AnimationClip::Walk,4.8f,1.0f);
+    const HumanoidPose run_swing=evaluate_humanoid_pose(AnimationClip::Run,4.8f,1.0f);
+    const HumanoidPose walk_contact=evaluate_humanoid_pose(AnimationClip::Walk,0.0f,1.0f);
+    const HumanoidPose walk_stance=evaluate_humanoid_pose(AnimationClip::Walk,3.0f,1.0f);
+    const HumanoidPose walk_repeat=evaluate_humanoid_pose(AnimationClip::Walk,4.8f+6.2831853f,1.0f);
     const HumanoidPose jump_pose=evaluate_humanoid_pose(AnimationClip::Jump,0.8f,1.0f);
     const HumanoidPose land_pose=evaluate_humanoid_pose(AnimationClip::Land,0.2f,1.0f);
     const HumanoidPose blended_stride=blend_humanoid_pose(walk_pose,run_pose,0.5f);
@@ -157,7 +162,13 @@ int main(){
     assert(run_pose.left_hip_swing>walk_pose.left_hip_swing);
     assert(run_pose.left_arm_bend>walk_pose.left_arm_bend);
     assert(run_pose.torso_lean>walk_pose.torso_lean);
-    assert(std::abs(run_pose.left_foot_pitch)>std::abs(walk_pose.left_foot_pitch));
+    assert(std::abs(run_pose.right_foot_pitch)>std::abs(walk_pose.right_foot_pitch));
+    assert(walk_contact.left_foot_lift==0.0f&&walk_stance.left_foot_lift==0.0f);
+    assert(walk_swing.left_foot_lift>0.0f&&walk_swing.right_foot_lift==0.0f);
+    assert(run_swing.left_foot_lift>walk_swing.left_foot_lift);
+    assert(walk_contact.left_foot_slide>0.0f&&walk_stance.left_foot_slide<0.0f);
+    assert(std::abs(walk_repeat.left_foot_slide-walk_swing.left_foot_slide)<1.0e-5f);
+    assert(std::abs(walk_repeat.left_foot_lift-walk_swing.left_foot_lift)<1.0e-5f);
     assert(jump_pose.left_knee_bend>walk_pose.left_knee_bend);
     assert(land_pose.left_knee_bend>walk_pose.left_knee_bend);
     assert(blended_stride.left_hip_swing>walk_pose.left_hip_swing&&
