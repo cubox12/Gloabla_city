@@ -94,6 +94,23 @@ int main(){
     assert(!CityNavigation::find_path({5.0f,0.0f,5.0f},{5.0f,0.0f,-5.0f},
         closed_room,{},blocked_door_path));
 
+    // Irrelevant distant buildings must not affect a local doorway route.
+    std::vector<NavigationObstacle> many_distant_obstacles;
+    many_distant_obstacles.reserve(2048U);
+    for(int i=0;i<2048;++i){
+        const float offset=1000.0f+static_cast<float>(i)*4.0f;
+        many_distant_obstacles.push_back({offset,offset+2.0f,offset,offset+2.0f,-1});
+    }
+    many_distant_obstacles.push_back(room_obstacles.front());
+    std::vector<Vec3> indexed_door_path;
+    assert(CityNavigation::find_path({5.0f,0.0f,5.0f},{5.0f,0.0f,-5.0f},
+        many_distant_obstacles,room_portals,indexed_door_path));
+    assert(indexed_door_path.size()==door_path.size());
+    for(std::size_t i=0;i<door_path.size();++i){
+        assert(std::abs(indexed_door_path[i].x-door_path[i].x)<1.0e-5f);
+        assert(std::abs(indexed_door_path[i].z-door_path[i].z)<1.0e-5f);
+    }
+
     const HumanoidPose idle_a=evaluate_humanoid_pose(AnimationClip::Idle,0.0f,1.0f);
     const HumanoidPose idle_b=evaluate_humanoid_pose(AnimationClip::Idle,2.4f,1.0f);
     assert(std::abs(idle_a.head_yaw-idle_b.head_yaw)>0.02f);

@@ -65,11 +65,43 @@ bool CityNavigation::find_path(const Vec3& start,const Vec3& goal,
         static_cast<int>(std::floor((z-min_z)/cell_size))));};
     const int sx=cell_x(start.x),sz=cell_z(start.z),gx=cell_x(goal.x),gz=cell_z(goal.z);
     const int start_index=index_of(sx,sz),goal_index=index_of(gx,gz);
+
+    // Rasterize obstacle membership once. The old hot loop scanned every
+    // building for every expanded A* edge; a local cell index makes edge tests
+    // proportional only to obstacles touching the two cells.
+    std::vector<std::uint8_t> blocked_cells(count,0U);
+    std::vector<std::vector<std::int32_t>> cell_obstacles(count);
+    for(std::size_t obstacle_index=0;obstacle_index<obstacles.size();++obstacle_index){
+        const NavigationObstacle& obstacle=obstacles[obstacle_index];
+        const int x0=std::max(0,cell_x(obstacle.min_x)-1);
+        const int x1=std::min(width-1,cell_x(obstacle.max_x)+1);
+        const int z0=std::max(0,cell_z(obstacle.min_z)-1);
+        const int z1=std::min(height-1,cell_z(obstacle.max_z)+1);
+        const std::int32_t stored_index=static_cast<std::int32_t>(obstacle_index);
+        for(int z=z0;z<=z1;++z){
+            for(int x=x0;x<=x1;++x){
+                const float px=world_x(x),pz=world_z(z);
+                if(!contains(obstacle,px,pz))continue;
+                const std::size_t cell=static_cast<std::size_t>(index_of(x,z));
+                cell_obstacles[cell].push_back(stored_index);
+                if(obstacle.portal_index<0)blocked_cells[cell]=1U;
+            }
+        }
+    }
     auto blocked=[&](int x,int z){
-        const float px=world_x(x),pz=world_z(z);
-        for(const auto& obstacle:obstacles)
-            if(contains(obstacle,px,pz)&&obstacle.portal_index<0)return true;
-        return false;
+        return blocked_cells[static_cast<std::size_t>(index_of(x,z))]!=0U;
+    };
+    auto transition_allowed=[&](std::size_t from,std::size_t to,
+                                float ax,float az,float bx,float bz){
+        for(const std::int32_t obstacle_index:cell_obstacles[from]){
+            const auto index=static_cast<std::size_t>(obstacle_index);
+            if(!can_cross(obstacles[index],portals,ax,az,bx,bz))return false;
+        }
+        for(const std::int32_t obstacle_index:cell_obstacles[to]){
+            const auto index=static_cast<std::size_t>(obstacle_index);
+            if(!can_cross(obstacles[index],portals,ax,az,bx,bz))return false;
+        }
+        return true;
     };
     const float infinity=std::numeric_limits<float>::infinity();
     std::vector<float> costs(count,infinity);
@@ -93,13 +125,8 @@ bool CityNavigation::find_path(const Vec3& start,const Vec3& goal,
             const int nx=cx+dx[step],nz=cz+dz[step];
             if(nx<0||nz<0||nx>=width||nz>=height||blocked(nx,nz))continue;
             const float nwx=world_x(nx),nwz=world_z(nz);
-            bool transition_ok=true;
-            for(const auto& obstacle:obstacles){
-                if(!can_cross(obstacle,portals,wx,wz,nwx,nwz)){
-                    transition_ok=false;break;
-                }
-            }
-            if(!transition_ok)continue;
+            if(!transition_allowed(ci,static_cast<std::size_t>(index_of(nx,nz)),
+                                   wx,wz,nwx,nwz))continue;
             if(dx[step]!=0&&dz[step]!=0){
                 if(blocked(cx+dx[step],cz)||blocked(cx,cz+dz[step]))continue;
             }
