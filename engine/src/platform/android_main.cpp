@@ -374,9 +374,13 @@ int32_t input(android_app* app,AInputEvent* e) {
         if(s->camera.settings_open){
             const VirtualButtonLayout first_button=virtual_first_person_button_layout(s->width,s->height);
             const VirtualButtonLayout third_button=virtual_third_person_button_layout(s->width,s->height);
-            if(is_virtual_button_touch(x,y,first_button,1.0f)){
+            if(is_virtual_rect_touch(x,y,first_button.center_x,first_button.center_y,
+                (std::min(420.0f,static_cast<float>(s->width)-32.0f)-36.0f)*0.5f,
+                first_button.radius*0.48f)){
                 s->camera.first_person=true;s->camera.settings_open=false;save_camera_preference(*s,app->activity);
-            }else if(is_virtual_button_touch(x,y,third_button,1.0f)){
+            }else if(is_virtual_rect_touch(x,y,third_button.center_x,third_button.center_y,
+                (std::min(420.0f,static_cast<float>(s->width)-32.0f)-36.0f)*0.5f,
+                third_button.radius*0.48f)){
                 s->camera.first_person=false;s->camera.settings_open=false;save_camera_preference(*s,app->activity);
             }else s->camera.settings_open=false;
             return 1;
